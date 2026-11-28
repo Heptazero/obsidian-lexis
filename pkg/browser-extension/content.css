@@ -4,13 +4,13 @@
 .lexis-web-selbtn {
   position: absolute;
   z-index: 2147483647;
-  padding: 4px 9px;
+  padding: calc(4px * var(--lexis-pill-scale, 1)) calc(9px * var(--lexis-pill-scale, 1));
   border: 0;
   border-radius: 7px;
   background: var(--lexis-web-color);
   color: #fff;
   box-shadow: 0 2px 8px rgba(0, 0, 0, .28);
-  font-size: 12px;
+  font-size: calc(12px * var(--lexis-pill-scale, 1));
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -22,17 +22,18 @@
   position: absolute;
   z-index: 2147483647;
   display: inline-flex;
+  max-width: calc(100vw - 12px);
   overflow: hidden;
   border-radius: 7px;
   background: var(--lexis-web-color);
   box-shadow: 0 2px 8px rgba(0, 0, 0, .28);
 }
 .lexis-web-selbtn-pill {
-  padding: 4px 9px;
+  padding: calc(4px * var(--lexis-pill-scale, 1)) calc(9px * var(--lexis-pill-scale, 1));
   border: 0;
   background: transparent;
   color: #fff;
-  font-size: 12px;
+  font-size: calc(12px * var(--lexis-pill-scale, 1));
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -41,18 +42,21 @@
 .lexis-web-selbtn-pill:hover { background: rgba(255, 255, 255, .12); }
 .lexis-web-selbtn-pill:disabled { opacity: .6; cursor: default; }
 .lexis-web-selinput {
-  min-width: 80px;
-  padding: 4px 6px;
+  flex: 1;
+  min-width: 0;
+  width: calc(120px * var(--lexis-pill-scale, 1));
+  max-width: calc(160px * var(--lexis-pill-scale, 1));
+  padding: calc(4px * var(--lexis-pill-scale, 1)) calc(6px * var(--lexis-pill-scale, 1));
   border: 0;
   outline: 0;
   background: rgba(0, 0, 0, .18);
   color: #fff;
   font-family: inherit;
-  font-size: 12px;
+  font-size: calc(12px * var(--lexis-pill-scale, 1));
   font-weight: 600;
 }
 .lexis-web-selinput::placeholder { color: rgba(255, 255, 255, .45); }
-.lexis-web-selfolder { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lexis-web-selfolder { max-width: calc(110px * var(--lexis-pill-scale, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .lexis-web-alias-results {
   --lexis-alias-background: #fff;

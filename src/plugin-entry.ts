@@ -6,6 +6,7 @@ import { todayString as todayStr } from "./shared-utils";
 import { LexisPluginReview } from "./plugin-review";
 import { errorMessage, type AddSelectionOptions } from "./plugin-base";
 import { appendTermContent, termAliases, webSourceMarkdown, webSourceUrl, type ManualTermDraft } from "./manual-term-data";
+import { createI18n } from "./i18n";
 
 export class LexisPluginEntry extends LexisPluginReview {
   sanitizeName(name: string): string { return (name || "").replace(/[\\/:*?"<>|#^[\]]/g, "").replace(/\s+/g, " ").trim(); }
@@ -35,17 +36,19 @@ export class LexisPluginEntry extends LexisPluginReview {
     return this.createEntryFile(path, folder, content, transform);
   }
 
-  async saveManualTerm(draft: ManualTermDraft): Promise<void> {
+  async saveManualTerm(draft: ManualTermDraft, language?: string | null): Promise<void> {
+    const requested = language === "en" || language === "zh" ? language : null;
+    const t = requested ? createI18n(() => requested).t : this.t.bind(this);
     const word = draft.term.trim();
     const fileName = this.sanitizeName(word);
-    if (!fileName) throw new Error(this.t("notice.invalidWord"));
+    if (!fileName) throw new Error(t("notice.invalidWord"));
     const folder = draft.folder;
-    if (!this.dictFolders().includes(folder)) throw new Error(this.t("manualTerm.noDictionary"));
+    if (!this.dictFolders().includes(folder)) throw new Error(t("manualTerm.noDictionary"));
     const path = `${folder}/${fileName}.md`;
     const existing = this.app.vault.getAbstractFileByPath(path) ?? this.index.get(this.resolveIndexKey(word))?.file;
-    if (existing) throw new Error(this.t("notice.existsNoOpen", { word: existing.name }));
+    if (existing) throw new Error(t("notice.existsNoOpen", { word: existing.name }));
     const url = webSourceUrl(draft.sourceUrl);
-    if (draft.sourceUrl.trim() && !url) throw new Error(this.t("manualTerm.invalidUrl"));
+    if (draft.sourceUrl.trim() && !url) throw new Error(t("manualTerm.invalidUrl"));
     const source = url ? webSourceMarkdown(url) : "";
     const file = await this.writeCapturedEntry(word, folder, path, (content) => {
       let next = draft.definition.trim() ? appendTermContent(content, draft.definition) : content;

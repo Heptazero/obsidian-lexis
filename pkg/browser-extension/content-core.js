@@ -12,30 +12,34 @@ let siteDictionaryVisibility = {};
 const currentSite = location.origin && location.origin !== "null" ? location.origin : `${location.protocol}//${location.host}`;
 let keySet = null;
 let knownKeys = null;
-let keyTags = null;
-let keyFolder = null;
-let keyColor = null;
-let keyOpacity = null;
-let keyVisible = null;
-let keyStyle = null;
+let keyMeta = null;
 let excludedKeys = null;
 let knownKeyByCompact = null;
 let matchKeyByCompact = null;
 let regex = null;
 let scanTimer = null;
+let refreshOnResume = false;
 let selTimer = null;
 let lastSelectionFolder = "";
 let popoverSize = null;
 let selectionPillOffset = { x: 0, y: 0 };
+let selectionPillScale = 1;
 let pendingRoots = new Set();
 const selectionDeferredRoots = new Set();
 let pointerSelecting = false;
 let styleCfg = null;
-const detailCache = new Map();
+const detailCache = LexisWebCache.create();
 let pop = null, popHost = null, hideTimer = null, currentSpan = null;
 let popoverSheetPromise = null;
 let mathCssInstalled = "", mathSheet = null;
 const mathFonts = new Map();
+
+function releaseMathResources() {
+  for (const { face } of mathFonts.values()) document.fonts.delete(face);
+  mathFonts.clear();
+  mathSheet = null;
+  mathCssInstalled = "";
+}
 
 function popoverSheet() {
   if (!popoverSheetPromise) popoverSheetPromise = fetch(chrome.runtime.getURL("popover.css"))
@@ -143,11 +147,13 @@ function blockOf(node) {
   while (el && el.parentElement && !/^(P|LI|TD|TH|BLOCKQUOTE|SECTION|ARTICLE|FIGCAPTION|DD|H[1-6]|DIV)$/.test(el.tagName)) el = el.parentElement;
   return el;
 }
-function sentenceAroundSpan(span) {
-  const block = blockOf(span);
-  if (globalThis.LexisWebMath) return LexisWebMath.sentence(block || span, span);
-  const text = (block ? block.textContent : span.textContent) || "";
-  const idx = text.indexOf(span.textContent);
+function sentenceAroundAnchor(anchor) {
+  const node = anchor.node || anchor;
+  const block = blockOf(node);
+  const offset = anchor.startOffset || 0;
+  if (globalThis.LexisWebMath) return LexisWebMath.sentence(block || node, node, offset);
+  const text = (block ? block.textContent : node.textContent) || "";
+  const idx = anchor.node ? offset + (block ? Math.max(0, text.indexOf(node.textContent)) : 0) : text.indexOf(anchor.textContent);
   return extractSentence(text, idx < 0 ? 0 : idx);
 }
 function sentenceFromSelection(sel) {
@@ -165,6 +171,7 @@ function sentenceFromSelection(sel) {
 // ---- 提示条 ----
 function toast(text, ok) {
   const t = document.createElement("div");
+  t.lang = LexisWebI18n.language();
   t.className = "lexis-web-toast" + (ok === false ? " err" : "");
   t.textContent = text;
   document.body.appendChild(t);
@@ -180,11 +187,11 @@ async function doAdd(word, sentence, alias, folder, source = { url: location.hre
   catch (e) { r = null; }
   if (r && r.ok) {
     if (r.queued) {
-      toast(`已加入离线队列(${r.pending}条待同步)`, true);
+      toast(webT("queued", { count: r.pending }), true);
     } else {
       detailCache.delete((word || "").toLowerCase());
       if (alias) detailCache.delete(alias.toLowerCase());
-      toast(r.dup ? "这条已经在出处里了" : r.created ? alias ? `已将「${alias}」归入「${r.word}」` : `已新建单词「${r.word}」` : `已给「${r.word}」加出处`, true);
+      toast(r.dup ? webT("duplicate") : r.created ? alias ? webT("aliasAdded", { alias, entry: r.word }) : webT("entryCreated", { entry: r.word }) : webT("sourceAdded", { entry: r.word }), true);
       if (r.created || alias) {
         // 先在当前页重建一次，不等同步；旧短词高亮必须先解包并合并文本节点，新长词才能跨原高亮位置命中。
         const immediateKey = String(alias || r.word || word).toLowerCase();
@@ -206,7 +213,7 @@ async function doAdd(word, sentence, alias, folder, source = { url: location.hre
       if (r.created || alias) { try { await chrome.runtime.sendMessage({ type: "sync" }); } catch (e) {} }
     }
   } else {
-    toast(r && r.error === "bad-token" ? "令牌不对" : "添加失败(Obsidian 开着且桥接启用?)", false);
+    toast(r && r.error === "bad-token" ? webT("badToken") : webT("addFailed"), false);
   }
   return r;
 }
@@ -237,12 +244,7 @@ function build(words) {
   allWords = Array.isArray(words) ? words : [];
   keySet = new Set();
   knownKeys = new Set();
-  keyTags = new Map();
-  keyFolder = new Map();
-  keyColor = new Map();
-  keyOpacity = new Map();
-  keyVisible = new Map();
-  keyStyle = new Map();
+  keyMeta = new Map();
   excludedKeys = new Set();
   knownKeyByCompact = new Map();
   matchKeyByCompact = new Map();
@@ -256,12 +258,14 @@ function build(words) {
     const compact = compactMixedSpacing(k);
     if (!knownKeyByCompact.has(compact)) knownKeyByCompact.set(compact, k);
     const tags = (x.t || []).map((t) => String(t).toLowerCase());
-    keyTags.set(k, tags);
-    if (x.f) keyFolder.set(k, x.f);
-    if (x.c) keyColor.set(k, x.c);
-    if (Number.isFinite(Number(x.o))) keyOpacity.set(k, Number(x.o));
-    keyVisible.set(k, x.v !== false);
-    if (x.s) keyStyle.set(k, x.s);
+    const meta = keyMeta.get(k) || {};
+    meta.tags = tags;
+    if (x.f) meta.folder = x.f;
+    if (x.c) meta.color = x.c;
+    if (Number.isFinite(Number(x.o))) meta.opacity = Number(x.o);
+    meta.visible = x.v !== false;
+    if (x.s) meta.style = x.s;
+    keyMeta.set(k, meta);
     if (exSet.size && tags.some((t) => exSet.has(t))) { excludedKeys.add(k); continue; }
     if (!isDictionaryVisible(currentSite, x.f, styleCfg?.dicts || [], siteDictionaryVisibility, x.d, styleCfg?.collections)) continue;
     keySet.add(k);
@@ -275,8 +279,8 @@ function build(words) {
 
 // 某个词所属词典(文件夹)的专属高亮色;支持子文件夹归入父词典,取最长匹配
 function dictColorFor(key) {
-  if (!styleCfg || !styleCfg.dictColors || !keyFolder) return null;
-  const wf = keyFolder.get(key);
+  if (!styleCfg || !styleCfg.dictColors || !keyMeta) return null;
+  const wf = keyMeta.get(key)?.folder;
   if (!wf) return null;
   const map = styleCfg.dictColors;
   if (map[wf]) return map[wf];
@@ -289,7 +293,8 @@ function dictColorFor(key) {
 
 // 对标 Obsidian 的 inlineStyleForEntry:词典色/标签规则 → 颜色/线型,带透明度
 function inlineStyleFor(key) {
-  if (keyVisible && keyVisible.get(key) === false) return "text-decoration-line:none;background:none";
+  const meta = keyMeta?.get(key);
+  if (meta?.visible === false) return "text-decoration-line:none;background:none";
   // 用户关了「使用 Obsidian 标签着色」→ 只用全局色
   if (cfg.useObsidianStyle === false || !styleCfg) {
     let c = cfg.color || "#7c5cff";
@@ -301,10 +306,10 @@ function inlineStyleFor(key) {
     return `text-decoration-line:underline;text-decoration-style:${line};text-decoration-color:${c};text-underline-offset:2px`;
   }
   // 颜色/线型优先用服务端按「标签规则 > 词典色 > 全局」算好的值(与 ob 完全一致);没有则客户端兜底解析
-  let color = keyColor.get(key);
-  let styleKind = keyStyle.get(key);
+  let color = meta?.color;
+  let styleKind = meta?.style;
   if (!color) {
-    const tags = keyTags.get(key) || [];
+    const tags = meta?.tags || [];
     color = dictColorFor(key) || styleCfg.highlightColor || cfg.color || "#7c5cff";
     const rules = styleCfg.tagRules || [];
     if (tags.length && rules.length) {
@@ -313,7 +318,7 @@ function inlineStyleFor(key) {
     }
   }
   if (!styleKind) styleKind = styleCfg.highlightStyle || cfg.style || "wavy";
-  const alpha = keyOpacity.has(key) ? keyOpacity.get(key) : (styleCfg.highlightOpacity != null ? styleCfg.highlightOpacity : 1);
+  const alpha = meta?.opacity ?? styleCfg.highlightOpacity ?? 1;
   if (alpha < 1) color = `color-mix(in srgb, ${color} ${Math.round(alpha * 100)}%, transparent)`;
   if (styleKind === "background") return `background-color:${color};border-radius:3px;text-decoration-line:none`;
   const line = styleKind === "underline" ? "solid" : "wavy";

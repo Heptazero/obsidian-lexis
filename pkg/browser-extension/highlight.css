@@ -6,6 +6,9 @@
   text-decoration-thickness: 1px;
   text-underline-offset: 2px;
 }
+::highlight(lexis-loopback-term) {
+  background-color: rgba(124, 92, 255, 0.24);
+}
 .lexis-web-hl::selection {
   background: Highlight;
   color: HighlightText;

@@ -25,11 +25,16 @@ test("distinct hover requests do not cancel each other and duplicate requests sh
   };
   context.globalThis = context;
   vm.runInNewContext(source, context);
-  const request = (key) => new Promise((resolve) => listener({ type: "detail", key }, null, resolve));
+  const request = (key, language, type = "detail") => new Promise((resolve) => listener({ type, key, language }, null, resolve));
 
   const [first, second, duplicate] = await Promise.all([request("alpha"), request("beta"), request("alpha")]);
   assert.equal(first.key, "alpha");
   assert.equal(second.key, "beta");
   assert.equal(duplicate.key, "alpha");
   assert.equal(calls.length, 2);
+  calls.length = 0;
+  await Promise.all([request("alpha", "en"), request("alpha", "zh"), request("alpha", "en"), request("alpha", "en", "occurrences")]);
+  assert.deepEqual(calls.map((url) => new URL(url).pathname + new URL(url).search).sort(), [
+    "/occurrences?key=alpha&lang=en", "/word?key=alpha&lang=en", "/word?key=alpha&lang=zh",
+  ]);
 });

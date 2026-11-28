@@ -83,6 +83,19 @@ await withChromeFixture(html, async (cdp, url) => {
       });
     }
   }
+  const lifecycle = await cdp("Runtime.evaluate", { awaitPromise:true, returnByValue:true, expression: `(async () => {
+    const before = root.querySelector('mjx-math').getBoundingClientRect();
+    const count = mathFonts.size;
+    releaseMathResources();
+    const released = mathFonts.size === 0 && ![...document.fonts].some(face=>face.family.startsWith('Lexis-'));
+    await installMathCss(root, mathCss);
+    await document.fonts.ready;
+    const after = root.querySelector('mjx-math').getBoundingClientRect();
+    return {released, restored:mathFonts.size === count && count > 0,
+      matches:Math.abs(before.width-after.width)<1 && Math.abs(before.height-after.height)<1};
+  })()` });
+  assert.ok(!lifecycle.exceptionDetails, lifecycle.exceptionDetails?.exception?.description);
+  assert.deepEqual(lifecycle.result.value, {released:true,restored:true,matches:true}, 'formula fonts release and reload without changing layout');
   const screenshot = await cdp("Page.captureScreenshot", {format:"png"});
   await writeFile("/tmp/lexis-browser-math-layout.png", Buffer.from(screenshot.data,"base64"));
   console.log('MathJax '+setup.result.value.version+': fractions, indices, roots and matrices match native geometry at 12/20/32px; embedded private fonts load and are reused.');

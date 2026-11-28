@@ -2053,6 +2053,17 @@ var selectionPillMessages = {
   "settings.pillReset": { zh: "\u91CD\u7F6E\u4F4D\u7F6E\u4E0E\u5927\u5C0F", en: "Reset position and size" }
 };
 
+// src/reader-i18n.ts
+var readerMessages = {
+  "curve.blockTitle": { zh: "\u{1F9E0} \u8BB0\u5FC6\u66F2\u7EBF\uFF08\u590D\u4E60\u65E5\u671F \xD7 \u4FDD\u7559\u7387{due}\uFF09", en: "\u{1F9E0} Memory curve (review date \xD7 retention{due})" },
+  "curve.nextReview": { zh: " \xB7 \u4E0B\u6B21\u590D\u4E60 {date}", en: " \xB7 Next review {date}" },
+  "reader.unknownNote": { zh: "Lexis\uFF1A\u65E0\u6CD5\u8BC6\u522B\u5F53\u524D\u7B14\u8BB0", en: "Lexis: Could not identify the current note" },
+  "popover.noAnnotation": { zh: "\u65E0\u6279\u6CE8", en: "No notes yet" },
+  "popover.loadingOccurrences": { zh: "\u51FA\u5904\u52A0\u8F7D\u4E2D\u2026", en: "Loading occurrences\u2026" },
+  "relation.defaultGroup": { zh: "\u76F8\u5173", en: "Related" },
+  "settings.annotationHeadingExample": { zh: "#### \u6279\u6CE8", en: "#### Notes" }
+};
+
 // src/i18n.ts
 var MESSAGES = {
   ...dictionaryMessages,
@@ -2062,6 +2073,7 @@ var MESSAGES = {
   ...settingsMessages,
   ...reviewLibraryMessages,
   ...selectionPillMessages,
+  ...readerMessages,
   "language.name": { zh: "\u754C\u9762\u8BED\u8A00", en: "Interface language" },
   "language.zh": { zh: "\u4E2D\u6587", en: "\u4E2D\u6587" },
   "language.en": { zh: "English", en: "English" },
@@ -5273,8 +5285,8 @@ function createBridgeServer({ Notice: Notice21, Platform: Platform5 }) {
       const token = (Array.isArray(tokenHeader) ? tokenHeader[0] : tokenHeader) || url.searchParams.get("token") || "";
       if (!plugin.settings.bridgeToken || token !== plugin.settings.bridgeToken) return send(401, { ok: false, error: "bad-token" });
       if (path === "/words" && req.method === "GET") return send(200, plugin.bridgeWordList());
-      if (path === "/word" && req.method === "GET") return send(200, await plugin.bridgeWordDetail(url.searchParams.get("key") || url.searchParams.get("w")));
-      if (path === "/occurrences" && req.method === "GET") return send(200, await plugin.bridgeWordOccurrences(url.searchParams.get("key")));
+      if (path === "/word" && req.method === "GET") return send(200, await plugin.bridgeWordDetail(url.searchParams.get("key") || url.searchParams.get("w"), url.searchParams.get("lang")));
+      if (path === "/occurrences" && req.method === "GET") return send(200, await plugin.bridgeWordOccurrences(url.searchParams.get("key"), url.searchParams.get("lang")));
       if (path === "/word" && req.method === "DELETE") return send(200, await plugin.bridgeDeleteWord(url.searchParams.get("key") || ""));
       if (path === "/add" && req.method === "POST") return send(200, await plugin.bridgeAddWord(await this.readBody(req)));
       if (path === "/manual-add" && req.method === "POST") {
@@ -5287,7 +5299,7 @@ function createBridgeServer({ Notice: Notice21, Platform: Platform5 }) {
             definition: field("definition"),
             folder: field("folder"),
             sourceUrl: field("sourceUrl")
-          });
+          }, url.searchParams.get("lang"));
           return send(200, { ok: true });
         } catch (error) {
           return send(400, { ok: false, error: "manual-add-failed", message: error instanceof Error ? error.message : plugin.t("common.failed") });
@@ -5477,13 +5489,18 @@ function createBridgeRenderApi({ TFile: TFile10, Component: Component8, recentRe
     bridgeMathCss() {
       return exportMathCss(this.app.workspace.containerEl.ownerDocument);
     }
-    async bridgeWordDetail(key) {
+    bridgeTranslator(language) {
+      const requested = language === "en" || language === "zh" ? language : null;
+      return requested ? createI18n(() => requested).t : this.t.bind(this);
+    }
+    async bridgeWordDetail(key, language) {
       const k = this.resolveIndexKey(textValue(key));
       const e = this.index.get(k);
       if (!e) return { ok: false, error: "not-found" };
+      const t = this.bridgeTranslator(language);
       if (e.inline) {
         const heading2 = this.cardHeading(e);
-        const html2 = await this.renderInlineEntryHtml(e);
+        const html2 = await this.renderInlineEntryHtml(e, t);
         return {
           ok: true,
           word: e.display,
@@ -5492,7 +5509,7 @@ function createBridgeRenderApi({ TFile: TFile10, Component: Component8, recentRe
           vault: this.app.vault.getName(),
           inline: true,
           category: e.category,
-          markdown: e.annotation || "*(\u65E0\u6279\u6CE8)*",
+          markdown: e.annotation || `*(${t("popover.noAnnotation")})*`,
           title: heading2.title,
           subtitle: heading2.subtitle,
           colorName: e.colorToken || "",
@@ -5509,7 +5526,7 @@ function createBridgeRenderApi({ TFile: TFile10, Component: Component8, recentRe
         body = this.compactSections(body.trim());
       } catch {
       }
-      const html = await this.bridgeFullHtml(e.file, e.display);
+      const html = await this.bridgeFullHtml(e.file, e.display, t);
       const heading = this.cardHeading(e);
       return {
         ok: true,
@@ -5528,11 +5545,11 @@ function createBridgeRenderApi({ TFile: TFile10, Component: Component8, recentRe
         mathCss: html.includes("<mjx-container") ? await this.bridgeMathCss() : ""
       };
     }
-    async bridgeWordOccurrences(key) {
+    async bridgeWordOccurrences(key, language) {
       const k = this.resolveIndexKey(textValue(key));
       const entry = this.index.get(k);
       if (!entry || entry.inline) return { ok: false, error: "not-found" };
-      const html = await this.lexisBlockHtml(entry.file, entry.display, "occ");
+      const html = await this.lexisBlockHtml(entry.file, entry.display, "occ", false, this.bridgeTranslator(language));
       return { ok: true, html, mathCss: html.includes("<mjx-container") ? await this.bridgeMathCss() : "" };
     }
     bridgeOlink(path, base) {
@@ -5547,12 +5564,12 @@ function createBridgeRenderApi({ TFile: TFile10, Component: Component8, recentRe
       if (!occurrence?.file) return "";
       return occurrence.file.path + (occurrence.page ? `#page=${occurrence.page}` : "");
     }
-    async renderInlineEntryHtml(entry) {
+    async renderInlineEntryHtml(entry, t = this.t.bind(this)) {
       const div = createDiv();
       const comp = new Component8();
       comp.load();
       try {
-        await this.renderInlineEntryInto(div, entry, comp);
+        await this.renderInlineEntryInto(div, entry, comp, t);
         await this.bridgePostProcess(div, entry.file.path);
         return div.innerHTML;
       } finally {
@@ -5587,7 +5604,7 @@ function createBridgeRenderApi({ TFile: TFile10, Component: Component8, recentRe
       div.querySelectorAll("iframe").forEach((frame) => frame.remove());
     }
     // 整篇笔记渲成 HTML,且 ```lexis 块在原位渲染(保持文档顺序),供浏览器扩展悬浮卡用
-    async bridgeFullHtml(file, display) {
+    async bridgeFullHtml(file, display, t = this.t.bind(this)) {
       let raw = "";
       try {
         raw = await this.app.vault.cachedRead(file);
@@ -5615,7 +5632,7 @@ function createBridgeRenderApi({ TFile: TFile10, Component: Component8, recentRe
       for (let i = 0; i < blocks.length; i++) {
         const marker = `@@LEXIS${i}@@`;
         const host = Array.from(div.querySelectorAll("p, div, li")).find((element) => element.textContent.trim() === marker);
-        const html = await this.lexisBlockHtml(file, display, blocks[i], true);
+        const html = await this.lexisBlockHtml(file, display, blocks[i], true, t);
         if (!host) continue;
         if (!html || !html.trim()) {
           const prev = host.previousElementSibling;
@@ -5664,7 +5681,7 @@ function createBridgeRenderApi({ TFile: TFile10, Component: Component8, recentRe
       return out;
     }
     // 单个 ```lexis 块 → HTML(对应 renderLexisBlock 的各模式,带 obsidian:// 链接)
-    async lexisBlockHtml(file, display, src, deferOccurrences = false) {
+    async lexisBlockHtml(file, display, src, deferOccurrences = false, t = this.t.bind(this)) {
       const parts = (src || "").trim().split(/\s+/).filter(Boolean);
       const m = (parts[0] || "").toLowerCase();
       const typeArg = parts.slice(1).join(" ");
@@ -5681,8 +5698,8 @@ function createBridgeRenderApi({ TFile: TFile10, Component: Component8, recentRe
           const sf = this.app.vault.getAbstractFileByPath(s);
           if (sf instanceof TFile10) map.set(s, sf.basename);
         }
-        let h = `<div class="lexis-web-sec">${escHtml(this.t("relation.backlinks", { count: map.size }))}</div>`;
-        if (!map.size) return h + `<div class="lexis-web-occ lexis-web-dim">${escHtml(this.t("relation.noBacklinks"))}</div>`;
+        let h = `<div class="lexis-web-sec">${escHtml(t("relation.backlinks", { count: map.size }))}</div>`;
+        if (!map.size) return h + `<div class="lexis-web-occ lexis-web-dim">${escHtml(t("relation.noBacklinks"))}</div>`;
         return h + `<div class="lexis-web-rel">` + [...map].map(([p, b]) => olink(p, b)).join("") + `</div>`;
       }
       const showCurve = m === "" || m === "curve" || m === "all";
@@ -5693,11 +5710,11 @@ function createBridgeRenderApi({ TFile: TFile10, Component: Component8, recentRe
         const card = this.readCard(file);
         const svg = this.buildCurveSVG(card);
         if (svg) {
-          const due = card.due ? ` \xB7 \u4E0B\u6B21\u590D\u4E60 ${String(card.due).slice(0, 10)}` : "";
+          const due = card.due ? t("curve.nextReview", { date: card.due.slice(0, 10) }) : "";
           const dates = recentReviewDates2(card);
-          const history = dates.length ? `<div class="lexis-curve-history">${escHtml(this.t("curve.recentReviews", { dates: dates.map((date) => date.slice(5)).join(" \xB7 ") }))}</div>` : "";
-          const view = buildCurveViewHtml(card, this.buildCurveSVG.bind(this), this.t.bind(this));
-          html += `<div class="lexis-web-sec">\u{1F9E0} \u8BB0\u5FC6\u66F2\u7EBF\uFF08\u590D\u4E60\u65E5\u671F \xD7 \u4FDD\u7559\u7387${due}\uFF09</div><div class="lexis-web-curve">${history}${view}</div>`;
+          const history = dates.length ? `<div class="lexis-curve-history">${escHtml(t("curve.recentReviews", { dates: dates.map((date) => date.slice(5)).join(" \xB7 ") }))}</div>` : "";
+          const view = buildCurveViewHtml(card, this.buildCurveSVG.bind(this), t);
+          html += `<div class="lexis-web-sec">${escHtml(t("curve.blockTitle", { due }))}</div><div class="lexis-web-curve">${history}${view}</div>`;
         }
       }
       if (showRelated && this.settings.showRelated) {
@@ -5707,29 +5724,29 @@ function createBridgeRenderApi({ TFile: TFile10, Component: Component8, recentRe
             const type = relationHeading(typeArg);
             const types = type === "\u8FA8\u6790" ? ["\u8FA8\u6790", "\u76F8\u5173"] : [type];
             const outPaths = /* @__PURE__ */ new Set();
-            for (const t of types) for (const r of out[t] || []) outPaths.add(r.path);
+            for (const t2 of types) for (const r of out[t2] || []) outPaths.add(r.path);
             const map = /* @__PURE__ */ new Map();
-            for (const t of types) for (const r of inc[t] || []) if (!outPaths.has(r.path)) map.set(r.path, r.basename);
+            for (const t2 of types) for (const r of inc[t2] || []) if (!outPaths.has(r.path)) map.set(r.path, r.basename);
             if (map.size) html += `<div class="lexis-web-rel">` + [...map].map(([p, b]) => olink(p, b)).join("") + `</div>`;
           } else {
-            for (const t of relationTypes(out, inc)) {
-              const map = relMap(out, [t]);
-              for (const [p, b] of relMap(inc, [t])) map.set(p, b);
+            for (const type of relationTypes(out, inc)) {
+              const map = relMap(out, [type]);
+              for (const [p, b] of relMap(inc, [type])) map.set(p, b);
               if (!map.size) continue;
-              html += `<div class="lexis-web-sec">\u{1F517} ${escHtml(t)}</div><div class="lexis-web-rel">` + [...map].map(([p, b]) => olink(p, b)).join("") + `</div>`;
+              html += `<div class="lexis-web-sec">\u{1F517} ${escHtml(type === "\u76F8\u5173" ? t("relation.defaultGroup") : type)}</div><div class="lexis-web-rel">` + [...map].map(([p, b]) => olink(p, b)).join("") + `</div>`;
             }
           }
         } catch {
         }
       }
-      if (showOcc && deferOccurrences) html += `<div class="lexis-web-occ-pending">\u51FA\u5904\u52A0\u8F7D\u4E2D\u2026</div>`;
+      if (showOcc && deferOccurrences) html += `<div class="lexis-web-occ-pending">${escHtml(t("popover.loadingOccurrences"))}</div>`;
       else if (showOcc) {
         try {
           const list = await this.findOccurrences(display);
           const curated = await this.getCuratedSourcePaths(file);
           const fresh = list.filter((o) => !curated.has(o.file.basename.toLowerCase()));
-          html += `<div class="lexis-web-sec">\u{1F4CD} \u51FA\u73B0\u8FC7\u7684\u5730\u65B9 (${fresh.length})</div>`;
-          if (!fresh.length) html += `<div class="lexis-web-occ lexis-web-dim">(\u6CA1\u6709\u672A\u6536\u85CF\u7684\u65B0\u51FA\u5904)</div>`;
+          html += `<div class="lexis-web-sec">\u{1F4CD} ${escHtml(t("popover.occurrences", { count: fresh.length }))}</div>`;
+          if (!fresh.length) html += `<div class="lexis-web-occ lexis-web-dim">(${escHtml(t("popover.noOccurrences"))})</div>`;
           else {
             const comp = new Component8();
             comp.load();
@@ -6136,6 +6153,7 @@ ${line}`);
         count: words.length,
         words,
         styleConfig: {
+          language: this.settings.language,
           tagRules: this.settings.tagRules || [],
           highlightColor: this.effectiveHighlightColor(),
           highlightOpacity: this.settings.highlightOpacity,
@@ -8290,7 +8308,7 @@ function createReaderContent({ boundedSource: boundedSource2, Component: Compone
         block: this.settings.flashcardBlockTemplate,
         cloze: this.settings.flashcardClozeTemplate
       }, this.isInlineSourceFile(file) ? { inlineEntryDelimiter: this.settings.inlineEntryDelimiter } : {});
-      const markdown = this.compactSections(stripped.trim()) || "*(\u7A7A)*";
+      const markdown = this.compactSections(stripped.trim()) || `*(${this.t("common.empty")})*`;
       el.empty();
       await renderLexisMarkdown2(this.app, markdown, el, file.path, comp);
       const headings = el.querySelectorAll("h1, h2, h3, h4, h5, h6");
@@ -8311,10 +8329,10 @@ function createReaderContent({ boundedSource: boundedSource2, Component: Compone
       }
       for (const heading of emptyHeadings) heading.remove();
     }
-    async renderInlineEntryInto(el, entry, comp) {
+    async renderInlineEntryInto(el, entry, comp, t = this.t.bind(this)) {
       el.empty();
       const content = el.createDiv({ cls: "lexis-inline-annotation" });
-      await renderLexisMarkdown2(this.app, entry.annotation || "*(\u65E0\u6279\u6CE8)*", content, entry.file.path, comp);
+      await renderLexisMarkdown2(this.app, entry.annotation || `*(${t("popover.noAnnotation")})*`, content, entry.file.path, comp);
     }
   }
   const { constructor: _constructor, ...descriptors } = Object.getOwnPropertyDescriptors(ReaderContent.prototype);
@@ -8378,7 +8396,7 @@ function createReaderHomeBlocks(fmtDate) {
 }
 
 // src/reader-popover-controls.ts
-function confirmAction(obsidian9, app, title, message) {
+function confirmAction(obsidian9, app, title, message, t) {
   return new Promise((resolve) => {
     let settled = false;
     class ConfirmModal extends obsidian9.Modal {
@@ -8386,8 +8404,8 @@ function confirmAction(obsidian9, app, title, message) {
         this.setTitle(title);
         this.contentEl.createEl("p", { text: message });
         const actions = this.contentEl.createDiv({ cls: "modal-button-container" });
-        actions.createEl("button", { text: "\u53D6\u6D88" }).addEventListener("click", () => this.close());
-        actions.createEl("button", { cls: "mod-warning", text: "\u5220\u9664" }).addEventListener("click", () => {
+        actions.createEl("button", { text: t("common.cancel") }).addEventListener("click", () => this.close());
+        actions.createEl("button", { cls: "mod-warning", text: t("common.delete") }).addEventListener("click", () => {
           settled = true;
           resolve(true);
           this.close();
@@ -8508,7 +8526,7 @@ function renderReaderPopoverControls({ obsidian: obsidian9, Notice: Notice21 }, 
     void (async () => {
       ev.preventDefault();
       ev.stopPropagation();
-      if (!await confirmAction(obsidian9, this.app, this.t("popover.deleteEntry"), this.t("popover.deleteConfirm", { word: entry.display }))) return;
+      if (!await confirmAction(obsidian9, this.app, this.t("popover.deleteEntry"), this.t("popover.deleteConfirm", { word: entry.display }), this.t.bind(this))) return;
       const result = await this.bridgeDeleteWord(baseKey);
       new Notice21(result.ok ? this.t("notice.deleted", { word: entry.display }) : this.t("notice.deleteFailed", { error: result.error || this.t("common.failed") }));
       this.removePopover();
@@ -8575,7 +8593,7 @@ function createReaderUi({ buildCurveSVG: buildCurveSVG2, recentReviewDates: rece
     async renderLexisBlock(el, ctx, src) {
       const file = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
       if (!(file instanceof TFile10)) {
-        el.setText("Lexis:\u65E0\u6CD5\u8BC6\u522B\u5F53\u524D\u7B14\u8BB0");
+        el.setText(this.t("reader.unknownNote"));
         return;
       }
       const word = file.basename;
@@ -8596,8 +8614,8 @@ function createReaderUi({ buildCurveSVG: buildCurveSVG2, recentReviewDates: rece
         const card = this.readCard(file);
         const svg = this.buildCurveSVG(card);
         if (svg) {
-          const due = card.due ? ` \xB7 \u4E0B\u6B21\u590D\u4E60 ${String(card.due).slice(0, 10)}` : "";
-          el.createDiv({ cls: "lexis-section-title", text: `\u{1F9E0} \u8BB0\u5FC6\u66F2\u7EBF\uFF08\u590D\u4E60\u65E5\u671F \xD7 \u4FDD\u7559\u7387${due}\uFF09` });
+          const due = card.due ? this.t("curve.nextReview", { date: card.due.slice(0, 10) }) : "";
+          el.createDiv({ cls: "lexis-section-title", text: this.t("curve.blockTitle", { due }) });
           const curve = el.createDiv({ cls: "lexis-curve" });
           const dates = recentReviewDates2(card);
           if (dates.length) curve.createDiv({ cls: "lexis-curve-history", text: this.t("curve.recentReviews", { dates: dates.map((date) => date.slice(5)).join(" \xB7 ") }) });
@@ -8615,7 +8633,7 @@ function createReaderUi({ buildCurveSVG: buildCurveSVG2, recentReviewDates: rece
         const list = (await this.findOccurrences(word)).filter((o) => !curated.has(o.file.basename.toLowerCase()));
         if (!list.length) return;
         const det = el.createEl("details", { cls: "lexis-occ-details" });
-        det.createEl("summary", { text: `\u{1F4CD} \u51FA\u73B0\u8FC7\u7684\u5730\u65B9 (${list.length})` });
+        det.createEl("summary", { text: "\u{1F4CD} " + this.t("popover.occurrences", { count: list.length }) });
         const occWrap = det.createDiv();
         const comp = new obsidian4.MarkdownRenderChild(el);
         ctx.addChild(comp);
@@ -8623,7 +8641,7 @@ function createReaderUi({ buildCurveSVG: buildCurveSVG2, recentReviewDates: rece
           const dd = occWrap.createDiv({ cls: "lexis-occ" });
           await this.renderSentence(dd, o.sentence, word, comp);
           const add = dd.createSpan({ cls: "lexis-occ-add", text: " \u2795" });
-          add.setAttribute("title", "\u6536\u85CF\u5230\u51FA\u5904");
+          add.setAttribute("title", this.t("popover.addOccurrence"));
           add.addEventListener("click", () => {
             void (async () => {
               if (add.dataset.done) return;
@@ -10103,7 +10121,7 @@ function renderReaderSettings({ plugin, topSection, PathSuggest, mdFiles, hasSug
   }));
   occurrence.settingEl.addClass("lexis-template-setting");
   occurrence.controlEl.querySelector("textarea").rows = 4;
-  new import_obsidian22.Setting(sources2).setName(t("settings.annotationHeading")).setDesc(t("settings.annotationHeadingDesc")).addText((input) => input.setPlaceholder("#### \u6279\u6CE8").setValue(plugin.settings.annotationHeading).onChange(async (value) => {
+  new import_obsidian22.Setting(sources2).setName(t("settings.annotationHeading")).setDesc(t("settings.annotationHeadingDesc")).addText((input) => input.setPlaceholder(t("settings.annotationHeadingExample")).setValue(plugin.settings.annotationHeading).onChange(async (value) => {
     plugin.settings.annotationHeading = value;
     await save();
   }));
@@ -13933,7 +13951,7 @@ var LexisPluginDictionary = class extends LexisPluginBase {
       for (const r of out[t] || []) map.set(r.path, r.basename);
       for (const r of inc[t] || []) map.set(r.path, r.basename);
       if (!map.size) continue;
-      container.createDiv({ cls: "lexis-section-title", text: "\u{1F517} " + t });
+      container.createDiv({ cls: "lexis-section-title", text: "\u{1F517} " + (t === "\u76F8\u5173" ? this.t("relation.defaultGroup") : t) });
       const w = container.createDiv({ cls: "lexis-related" });
       for (const [path, basename] of map) {
         this.relLink(w, path, basename);
@@ -15143,17 +15161,19 @@ var LexisPluginEntry = class extends LexisPluginReview {
     const content = this.renderTemplate(template ?? this.minimalSkeleton(), { word, date: todayString() });
     return this.createEntryFile(path, folder, content, transform);
   }
-  async saveManualTerm(draft) {
+  async saveManualTerm(draft, language) {
+    const requested = language === "en" || language === "zh" ? language : null;
+    const t = requested ? createI18n(() => requested).t : this.t.bind(this);
     const word = draft.term.trim();
     const fileName = this.sanitizeName(word);
-    if (!fileName) throw new Error(this.t("notice.invalidWord"));
+    if (!fileName) throw new Error(t("notice.invalidWord"));
     const folder = draft.folder;
-    if (!this.dictFolders().includes(folder)) throw new Error(this.t("manualTerm.noDictionary"));
+    if (!this.dictFolders().includes(folder)) throw new Error(t("manualTerm.noDictionary"));
     const path = `${folder}/${fileName}.md`;
     const existing = this.app.vault.getAbstractFileByPath(path) ?? this.index.get(this.resolveIndexKey(word))?.file;
-    if (existing) throw new Error(this.t("notice.existsNoOpen", { word: existing.name }));
+    if (existing) throw new Error(t("notice.existsNoOpen", { word: existing.name }));
     const url = webSourceUrl(draft.sourceUrl);
-    if (draft.sourceUrl.trim() && !url) throw new Error(this.t("manualTerm.invalidUrl"));
+    if (draft.sourceUrl.trim() && !url) throw new Error(t("manualTerm.invalidUrl"));
     const source = url ? webSourceMarkdown(url) : "";
     const file = await this.writeCapturedEntry(word, folder, path, (content) => {
       let next = draft.definition.trim() ? appendTermContent(content, draft.definition) : content;

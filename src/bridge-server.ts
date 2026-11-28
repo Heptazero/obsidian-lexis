@@ -38,11 +38,11 @@ interface BridgePlugin {
   t(key: string, vars?: Record<string, string | number | boolean | null | undefined>): string;
   updateStatusBar(): void;
   bridgeWordList(): unknown;
-  bridgeWordDetail(key: string | null): Promise<unknown>;
-  bridgeWordOccurrences(key: string | null): Promise<unknown>;
+  bridgeWordDetail(key: string | null, language?: string | null): Promise<unknown>;
+  bridgeWordOccurrences(key: string | null, language?: string | null): Promise<unknown>;
   bridgeDeleteWord(key: string): Promise<unknown>;
   bridgeAddWord(payload: Record<string, unknown>): Promise<unknown>;
-  saveManualTerm(draft: ManualTermDraft): Promise<void>;
+  saveManualTerm(draft: ManualTermDraft, language?: string | null): Promise<void>;
   bridgeTagWord(payload: Record<string, unknown>): Promise<unknown>;
   bridgeAnnotate(payload: Record<string, unknown>): Promise<unknown>;
   bridgeMoveWord(payload: Record<string, unknown>): Promise<unknown>;
@@ -130,8 +130,8 @@ function createBridgeServer({ Notice, Platform }: BridgeServerDeps) {
       const token = (Array.isArray(tokenHeader) ? tokenHeader[0] : tokenHeader) || url.searchParams.get("token") || "";
       if (!plugin.settings.bridgeToken || token !== plugin.settings.bridgeToken) return send(401, { ok: false, error: "bad-token" });
       if (path === "/words" && req.method === "GET") return send(200, plugin.bridgeWordList());
-      if (path === "/word" && req.method === "GET") return send(200, await plugin.bridgeWordDetail(url.searchParams.get("key") || url.searchParams.get("w")));
-      if (path === "/occurrences" && req.method === "GET") return send(200, await plugin.bridgeWordOccurrences(url.searchParams.get("key")));
+      if (path === "/word" && req.method === "GET") return send(200, await plugin.bridgeWordDetail(url.searchParams.get("key") || url.searchParams.get("w"), url.searchParams.get("lang")));
+      if (path === "/occurrences" && req.method === "GET") return send(200, await plugin.bridgeWordOccurrences(url.searchParams.get("key"), url.searchParams.get("lang")));
       if (path === "/word" && req.method === "DELETE") return send(200, await plugin.bridgeDeleteWord(url.searchParams.get("key") || ""));
       if (path === "/add" && req.method === "POST") return send(200, await plugin.bridgeAddWord(await this.readBody(req)));
       if (path === "/manual-add" && req.method === "POST") {
@@ -141,7 +141,7 @@ function createBridgeServer({ Notice, Platform }: BridgeServerDeps) {
           await plugin.saveManualTerm({
             term: field("term"), aliases: field("aliases"), definition: field("definition"),
             folder: field("folder"), sourceUrl: field("sourceUrl"),
-          });
+          }, url.searchParams.get("lang"));
           return send(200, { ok: true });
         } catch (error) {
           return send(400, { ok: false, error: "manual-add-failed", message: error instanceof Error ? error.message : plugin.t("common.failed") });

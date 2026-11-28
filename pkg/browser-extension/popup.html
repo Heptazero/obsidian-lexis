@@ -32,7 +32,7 @@
     .pill-position summary { cursor: pointer; font-weight: 600; }
     .pill-position-preview { position: relative; height: 180px; margin-top: 8px; overflow: hidden; border: 1px dashed rgba(128,128,128,.4); border-radius: 7px; }
     .pill-position-selection { position: absolute; left: 50%; top: 72px; transform: translateX(-50%); height: 22px; line-height: 22px; white-space: nowrap; background: color-mix(in srgb, var(--accent) 22%, transparent); }
-    .pill-position-preview .pill-position-handle { position: absolute; width: 116px; height: 30px; padding: 0; border-radius: 999px; background: var(--accent); color: white; cursor: grab; touch-action: none; user-select: none; }
+    .pill-position-preview .pill-position-handle { position: absolute; width: calc(116px * var(--lexis-pill-scale, 1)); height: calc(30px * var(--lexis-pill-scale, 1)); font-size: calc(13px * var(--lexis-pill-scale, 1)); padding: 0; border-radius: 999px; background: var(--accent); color: white; cursor: grab; touch-action: none; user-select: none; }
     .pill-position-handle:active { cursor: grabbing; }
     .pill-position-controls { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
     .pill-position-controls label { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
@@ -45,73 +45,79 @@
     #manualTerm textarea { box-sizing: border-box; width: 100%; resize: vertical; font: inherit; color: inherit; background: transparent; border: 1px solid #8888; border-radius: 6px; padding: 4px 6px; }
     #manualTerm .toggle { margin: 0; }
     #manualTerm .status { margin: 0; min-height: 0; }
+    .pill-size-control { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+    .pill-size-control input { flex: 1; min-width: 0; }
+    .pill-size-control output { min-width: 4ch; text-align: right; }
   </style>
 </head>
 <body>
   <h1>Lexis Web</h1>
+  <div class="row"><label for="language" data-i18n="language">界面语言</label><select id="language"><option value="auto" data-i18n="auto">自动（跟随 Obsidian）</option><option value="en">English</option><option value="zh">中文</option></select></div>
   <details id="manualTerm">
-    <summary>添加词条</summary>
+    <summary data-i18n="addEntry">添加词条</summary>
     <form>
-      <label class="capture-field">词条名<input type="text" name="term" required></label>
-      <label class="capture-field">别名（选填）<input type="text" name="aliases" placeholder="用逗号分隔"></label>
-      <label class="capture-field">解释（选填）<textarea name="definition" rows="2"></textarea></label>
-      <label class="capture-field" hidden>保存到<select name="folder"></select></label>
-      <label class="toggle"><input type="checkbox" name="includeSource" disabled>附上当前网页作为出处</label>
-      <button type="submit" disabled>保存词条</button>
+      <label class="capture-field"><span data-i18n="term">词条名</span><input type="text" name="term" required></label>
+      <label class="capture-field"><span data-i18n="aliases">别名（选填）</span><input type="text" name="aliases" placeholder="用逗号分隔" data-i18n-placeholder="comma"></label>
+      <label class="capture-field"><span data-i18n="definition">解释（选填）</span><textarea name="definition" rows="2"></textarea></label>
+      <label class="capture-field" hidden><span data-i18n="saveTo">保存到</span><select name="folder"></select></label>
+      <label class="toggle"><input type="checkbox" name="includeSource" disabled><span data-i18n="includeSource">附上当前网页作为出处</span></label>
+      <button type="submit" disabled data-i18n="saveEntry">保存词条</button>
       <div class="status" role="status"></div>
     </form>
   </details>
 
-  <div class="row"><label>主机</label><input type="text" id="host" placeholder="127.0.0.1"></div>
-  <div class="row"><label for="port">端口</label><input type="number" id="port" min="1024" max="65535" inputmode="numeric" placeholder="12345"></div>
-  <div class="row"><label for="token">令牌</label><input type="text" id="token" autocomplete="off" spellcheck="false" placeholder="从 Lexis 设置复制"></div>
+  <div class="row"><label><span data-i18n="host">主机</span></label><input type="text" id="host" placeholder="127.0.0.1"></div>
+  <div class="row"><label for="port"><span data-i18n="port">端口</span></label><input type="number" id="port" min="1024" max="65535" inputmode="numeric" placeholder="12345"></div>
+  <div class="row"><label for="token"><span data-i18n="token">令牌</span></label><input type="text" id="token" autocomplete="off" spellcheck="false" placeholder="从 Lexis 设置复制" data-i18n-placeholder="tokenHint"></div>
 
   <div class="btns">
-    <button id="test">测试</button>
-    <button id="sync">同步</button>
+    <button id="test" data-i18n="test">测试</button>
+    <button id="sync" data-i18n="sync">同步</button>
   </div>
   <div class="status" id="status"></div>
   <div class="meta" id="meta"></div>
 
   <hr>
 
-  <div class="toggle"><input type="checkbox" id="highlight"><label for="highlight" style="flex:1">在网页上高亮</label></div>
-  <div class="toggle"><input type="checkbox" id="showMemoryCurve"><label for="showMemoryCurve" style="flex:1">悬浮卡显示记忆曲线</label></div>
-  <div class="toggle"><input type="checkbox" id="useObsidianStyle"><label for="useObsidianStyle" style="flex:1">跟随 Obsidian 配色</label></div>
+  <div class="toggle"><input type="checkbox" id="highlight"><label for="highlight" style="flex:1"><span data-i18n="highlight">在网页上高亮</span></label></div>
+  <div class="toggle"><input type="checkbox" id="showMemoryCurve"><label for="showMemoryCurve" style="flex:1"><span data-i18n="showCurve">悬浮卡显示记忆曲线</span></label></div>
+  <div class="toggle"><input type="checkbox" id="useObsidianStyle"><label for="useObsidianStyle" style="flex:1"><span data-i18n="followStyle">跟随 Obsidian 配色</span></label></div>
   <div id="customStyle">
-  <div class="row"><label>线型</label>
-    <select id="style"><option value="wavy">波浪下划线</option><option value="underline">实线下划线</option><option value="background">背景色</option></select>
+  <div class="row"><label><span data-i18n="style">线型</span></label>
+    <select id="style"><option value="wavy" data-i18n="wavy">波浪下划线</option><option value="underline" data-i18n="underline">实线下划线</option><option value="background" data-i18n="background">背景色</option></select>
   </div>
-  <div class="row"><label>颜色</label><input type="color" id="color" style="flex:0 0 40px;height:28px;padding:0;border:none;background:none;cursor:pointer"></div>
-  <div class="row"><label>透明度</label><input type="range" id="opacity" min="10" max="100" step="5" style="flex:1;height:24px"><span id="opacityVal" style="font-size:11px;min-width:32px;text-align:right"></span></div>
+  <div class="row"><label><span data-i18n="color">颜色</span></label><input type="color" id="color" style="flex:0 0 40px;height:28px;padding:0;border:none;background:none;cursor:pointer"></div>
+  <div class="row"><label><span data-i18n="opacity">透明度</span></label><input type="range" id="opacity" min="10" max="100" step="5" style="flex:1;height:24px"><span id="opacityVal" style="font-size:11px;min-width:32px;text-align:right"></span></div>
   </div>
-  <div class="hint">修改 Obsidian 样式后，重新同步词库。</div>
+  <div class="hint"><span data-i18n="resyncStyles">修改 Obsidian 样式后，重新同步词库。</span></div>
 
   <hr>
 
   <details class="pill-position" id="pillPosition">
-    <summary>划词弹丸位置</summary>
-    <div class="hint">拖动预览调整；仅此浏览器，不与 Obsidian 同步。</div>
+    <summary data-i18n="pillSettings">划词药丸位置与大小</summary>
+    <div class="hint"><span data-i18n="pillHint">拖动预览调整；仅此浏览器，不与 Obsidian 同步。</span></div>
     <div class="pill-position-preview">
-      <span class="pill-position-selection">选中的文字</span>
-      <button type="button" class="pill-position-handle" aria-label="拖动调整弹丸位置，也可使用方向键">＋　词典　别名</button>
+      <span class="pill-position-selection"><span data-i18n="previewText">选中的文字</span></span>
+      <button type="button" class="pill-position-handle" aria-label="拖动调整弹丸位置，也可使用方向键" data-i18n-aria-label="dragPill" data-i18n="pillPreview">＋　词典　别名</button>
     </div>
     <div class="pill-position-controls">
-      <label>横向<input type="number" step="1" data-axis="x" title="正数向右，负数向左（像素）" aria-label="横向偏移（像素，正数向右）"></label>
-      <label>纵向<input type="number" step="1" data-axis="y" title="正数向下，负数向上（像素）" aria-label="纵向偏移（像素，正数向下）"></label>
-      <button type="button" class="pill-position-reset" title="恢复默认位置" aria-label="恢复默认位置">↺</button>
+      <label><span data-i18n="horizontal">横向</span><input type="number" step="1" data-axis="x" title="正数向右，负数向左（像素）" data-i18n-title="horizontalHint" aria-label="横向偏移（像素，正数向右）" data-i18n-aria-label="horizontalLabel"></label>
+      <label><span data-i18n="vertical">纵向</span><input type="number" step="1" data-axis="y" title="正数向下，负数向上（像素）" data-i18n-title="verticalHint" aria-label="纵向偏移（像素，正数向下）" data-i18n-aria-label="verticalLabel"></label>
+      <button type="button" class="pill-position-reset" title="重置位置与大小" data-i18n-title="resetPill" aria-label="重置位置与大小" data-i18n-aria-label="resetPill">↺</button>
     </div>
+    <label class="pill-size-control"><span data-i18n="size">大小</span><input type="range" min="75" max="150" step="5" data-pill-scale aria-label="药丸大小" data-i18n-aria-label="pillSize"><output data-pill-scale-value>100%</output></label>
   </details>
 
   <hr>
 
   <section id="dictionarySection">
-    <div class="section-title">当前网站词典</div>
+    <div class="section-title"><span data-i18n="siteDictionaries">当前网站词典</span></div>
     <div class="site" id="currentSite"></div>
     <div class="dictionary-list" id="dictionaries"></div>
   </section>
 
   <script src="config.js"></script>
+  <script src="i18n.js"></script>
   <script src="pill-position.js"></script>
   <script src="popup-pill-position.js"></script>
   <script src="popup-manual-term.js"></script>

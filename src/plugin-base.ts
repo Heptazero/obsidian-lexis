@@ -130,8 +130,8 @@ export class LexisPluginBase extends Plugin {
   declare applyPopoverAppearance: (popover: HTMLElement) => void;
   declare updateStatusBar: () => void;
   declare bridgeWordList: () => unknown;
-  declare bridgeWordDetail: (key: string | null) => Promise<unknown>;
-  declare bridgeWordOccurrences: (key: string | null) => Promise<unknown>;
+  declare bridgeWordDetail: (key: string | null, language?: string | null) => Promise<unknown>;
+  declare bridgeWordOccurrences: (key: string | null, language?: string | null) => Promise<unknown>;
   declare bridgeDeleteWord: (key: string) => Promise<unknown>;
   declare bridgeAddWord: (payload: Record<string, unknown>) => Promise<unknown>;
   declare bridgeTagWord: (payload: Record<string, unknown>) => Promise<unknown>;

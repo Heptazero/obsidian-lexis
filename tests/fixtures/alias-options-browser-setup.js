@@ -3,6 +3,7 @@ const fixtureAdds = [];
 const fixtureWords = Array.from({ length: 8 }, (_, index) => ({ k: `novel${index}`, w: `Novel ${index}`, p: `Words/Novel ${index}.md` }));
 let cfg, styleCfg, allWords = fixtureWords, siteDictionaryVisibility, lastSelectionFolder, popoverSize;
 let selectionPillOffset = { x: 0, y: 0 };
+let selectionPillScale = 1;
 let selTimer, pointerSelecting = false, pop = null, popHost = null;
 const DEFAULT_CFG = { color: "#7c5cff" };
 const keySet = new Set(), knownKeys = new Set(), excludedKeys = new Set();

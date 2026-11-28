@@ -4,7 +4,7 @@ const fixtureRequests = [];
 const fixtureChanges = [];
 const fixtureStore = {
   cfg: { highlight: true, style: "background", color: "#00cc88" },
-  styleConfig: { dicts: ["10_atom"], highlightStyle: "background", highlightOpacity: 0.3 },
+  styleConfig: { language: "zh", dicts: ["10_atom"], highlightStyle: "background", highlightOpacity: 0.3 },
   words: [{ k: "lexis", f: "10_atom", c: "#00cc88", s: "background", o: 0.3 }],
 };
 globalThis.chrome = {

@@ -11,7 +11,7 @@ test("keeps Chrome and Firefox packages on one version", async () => {
   assert.deepEqual(firefoxManifest.optional_host_permissions, ["http://127.0.0.1/*", "http://localhost/*"]);
   assert.equal("host_permissions" in firefoxManifest, false);
   assert.deepEqual(firefoxManifest.background.scripts, ["config.js", "background.js"]);
-  assert.deepEqual(chromeManifest.content_scripts[0].js, ["config.js", "alias-search.js", "curve-controls.js", "pill-position.js", "content-dom.js", "content-source.js", "content-math.js", "content-core.js", "content-scan.js", "content-popover.js", "content.js"]);
+  assert.deepEqual(chromeManifest.content_scripts[0].js, ["config.js", "i18n.js", "alias-search.js", "curve-controls.js", "pill-position.js", "content-cache.js", "content-dom.js", "content-source.js", "content-math.js", "content-core.js", "content-scan.js", "content-popover.js", "content.js"]);
   assert.deepEqual(firefoxManifest.content_scripts[0].js, chromeManifest.content_scripts[0].js);
   assert.deepEqual(chromeManifest.content_scripts[1], firefoxManifest.content_scripts[1]);
   assert.equal(chromeManifest.content_scripts[1].world, "MAIN");
@@ -34,11 +34,11 @@ test("bounds browser detail requests and delays the loading label", async () => 
   assert.match(background, /request-timeout/);
   assert.match(background, /request-cancelled/);
   assert.doesNotMatch(background, /activeDetailController/);
-  assert.match(background, /sharedRequest\("detail"/);
-  assert.match(background, /sharedRequest\("occurrences"/);
+  assert.match(background, /sharedRequest\(msg.type, JSON.stringify\(query\)/);
+  assert.match(background, /occurrences \? OCCURRENCE_TIMEOUT_MS : REQUEST_TIMEOUT_MS/);
   assert.match(content, /Math\.max\(120,/);
   assert.match(content, /}, 180\);/);
-  assert.match(content, /出处暂未加载 · 点击重试/);
+  assert.match(content, /webT\("retryOccurrences"\)/);
   assert.match(content, /lexis-preload-visible/);
   assert.doesNotMatch(content, /lexis-web-pop-body">加载中/);
 });

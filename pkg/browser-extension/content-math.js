@@ -65,7 +65,7 @@ globalThis.LexisWebMath = (() => {
           // Do not copy both visual output and the accessibility duplicate.
           const fallback = node.querySelector(".katex-mathml,mjx-assistive-mml") || node;
           if (node === anchor || node.contains(anchor)) position = text.length;
-          text += plain(fallback.textContent || "[公式源码不可用]"); return;
+          text += plain(fallback.textContent || webT("mathUnavailable")); return;
         }
         if (node.matches("script")) {
           if (node.matches('script[type^="math/tex"]')) appendFormula(node, { tex: node.textContent, display: node.type.includes("mode=display") });

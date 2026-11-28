@@ -34,15 +34,18 @@ globalThis.LexisWebDom = (() => {
     function roots() {
       return [document, ...[...observed.keys()].filter((root) => root.host?.isConnected)];
     }
+    function forget(root, observer) {
+      observer.disconnect();
+      root.removeEventListener("selectionchange", onSelectionChange);
+      root.removeEventListener("scroll", onScroll, true);
+      root.removeEventListener("mouseover", onHover, true);
+      root.removeEventListener("mouseout", onLeave, true);
+      observed.delete(root);
+    }
     function forgetDetached() {
       for (const [root, observer] of observed) {
         if (root === document || root.host.isConnected) continue;
-        observer.disconnect();
-        root.removeEventListener("selectionchange", onSelectionChange);
-        root.removeEventListener("scroll", onScroll, true);
-        root.removeEventListener("mouseover", onHover, true);
-        root.removeEventListener("mouseout", onLeave, true);
-        observed.delete(root);
+        forget(root, observer);
       }
     }
     function observe(root) {
@@ -84,11 +87,12 @@ globalThis.LexisWebDom = (() => {
       return [...found];
     }
     function start() { observe(document); discover(document.body); }
+    function stop() { for (const [root, observer] of observed) forget(root, observer); }
     function discoverEventRoots(event) {
       for (const node of event.composedPath()) if (node.host && !observed.has(node)) discover(node.host);
     }
     function queryAll(selector) { return roots().flatMap((root) => [...root.querySelectorAll(selector)]); }
-    return { roots, discover, discoverEventRoots, start, queryAll };
+    return { roots, discover, discoverEventRoots, start, stop, queryAll };
   }
 
   // Native getRangeAt() can return the shadow host rather than the selected text.
