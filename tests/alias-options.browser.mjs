@@ -8,6 +8,7 @@ const css = await Promise.all(["styles.css", "pkg/browser-extension/content.css"
 for (const source of css) assert.deepEqual((await transform(source, { loader: "css" })).warnings, []);
 const bundle = await build({ entryPoints: ["tests/fixtures/alias-options-checks.ts"], bundle: true, write: false, format: "iife" });
 const scripts = await Promise.all([
+  "pkg/browser-extension/i18n.js",
   "pkg/browser-extension/alias-search.js",
   "pkg/browser-extension/pill-position.js",
   "tests/fixtures/alias-options-browser-setup.js",

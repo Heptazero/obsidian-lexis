@@ -28,7 +28,7 @@ interface ReaderPopoverDependencies {
   Notice: typeof ObsidianNotice;
 }
 
-function confirmAction(obsidian: typeof import("obsidian"), app: App, title: string, message: string): Promise<boolean> {
+function confirmAction(obsidian: typeof import("obsidian"), app: App, title: string, message: string, t: ReaderPopoverHost["t"]): Promise<boolean> {
   return new Promise((resolve) => {
     let settled = false;
     class ConfirmModal extends obsidian.Modal {
@@ -36,8 +36,8 @@ function confirmAction(obsidian: typeof import("obsidian"), app: App, title: str
         this.setTitle(title);
         this.contentEl.createEl("p", { text: message });
         const actions = this.contentEl.createDiv({ cls: "modal-button-container" });
-        actions.createEl("button", { text: "取消" }).addEventListener("click", () => this.close());
-        actions.createEl("button", { cls: "mod-warning", text: "删除" }).addEventListener("click", () => { settled = true; resolve(true); this.close(); });
+        actions.createEl("button", { text: t("common.cancel") }).addEventListener("click", () => this.close());
+        actions.createEl("button", { cls: "mod-warning", text: t("common.delete") }).addEventListener("click", () => { settled = true; resolve(true); this.close(); });
       }
       onClose() { this.contentEl.empty(); if (!settled) resolve(false); }
     }
@@ -132,7 +132,7 @@ export function renderReaderPopoverControls(
   delBtn.setAttribute("title", this.t("popover.deleteEntry"));
   delBtn.addEventListener("click", (ev) => { void (async () => {
     ev.preventDefault(); ev.stopPropagation();
-    if (!await confirmAction(obsidian, this.app, this.t("popover.deleteEntry"), this.t("popover.deleteConfirm", { word: entry.display }))) return;
+    if (!await confirmAction(obsidian, this.app, this.t("popover.deleteEntry"), this.t("popover.deleteConfirm", { word: entry.display }), this.t.bind(this))) return;
     const result = await this.bridgeDeleteWord(baseKey);
     new Notice(result.ok ? this.t("notice.deleted", { word: entry.display }) : this.t("notice.deleteFailed", { error: result.error || this.t("common.failed") }));
     this.removePopover();

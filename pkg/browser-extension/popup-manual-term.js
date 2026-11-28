@@ -18,11 +18,12 @@
     const url = sourceUrl(pageUrl);
     include.checked = false;
     include.disabled = !url;
-    include.closest("label").title = url || "此页面无法读取网页链接";
     let saving = false;
+    let awaitingDictionary = false;
     root.addEventListener("toggle", () => { if (root.open) term.focus(); });
 
     function update(config) {
+      include.closest("label").title = url || webT("noPageUrl");
       const previous = destination.value || lastFolder;
       const rows = Array.isArray(config?.collections) ? config.collections : (config?.dicts || []).map(folder => ({ name: folder, folder }));
       destination.textContent = "";
@@ -38,8 +39,9 @@
       if (seen.has(previous)) destination.value = previous;
       destination.closest("label").hidden = seen.size < 2;
       save.disabled = saving || !destination.value;
-      if (!seen.size) status.textContent = "先同步一个可保存新词的词典。";
-      else if (status.textContent === "先同步一个可保存新词的词典。") status.textContent = "";
+      if (!seen.size && !saving) status.textContent = webT("noWritableDictionary");
+      else if (awaitingDictionary && !saving) status.textContent = "";
+      awaitingDictionary = !seen.size;
     }
 
     form.addEventListener("submit", async event => {
@@ -47,7 +49,7 @@
       const name = term.value.trim(), folder = destination.value;
       if (saving || !name || !folder) return;
       saving = save.disabled = true;
-      status.textContent = "正在添加…";
+      status.textContent = webT("adding");
       try {
         const result = await submit({
           term: name, aliases: aliases.value, definition: definition.value, folder,
@@ -55,25 +57,25 @@
         });
         if (!result?.ok) {
           status.textContent = result?.message || ({
-            "bad-token": "令牌错误，请检查连接设置。",
-            "not-found": "请先更新并重载 Obsidian 端 Lexis。",
-            "permission": "需要允许访问本地地址。",
-            "request-timeout": "请求超时，请检查笔记是否已创建。",
-          })[result?.error] || "添加失败，请检查 Obsidian 和桥接连接。";
+            "bad-token": webT("checkToken"),
+            "not-found": webT("updatePlugin"),
+            "permission": webT("localPermission"),
+            "request-timeout": webT("addTimeout"),
+          })[result?.error] || webT("addFailed");
           return;
         }
         term.value = aliases.value = definition.value = "";
         include.checked = false;
-        status.textContent = "已添加到 Obsidian。";
+        status.textContent = webT("addedToObsidian");
         onSaved(folder);
       } catch {
-        status.textContent = "添加失败，请检查 Obsidian 和桥接连接。";
+        status.textContent = webT("addFailed");
       } finally {
         saving = false;
         save.disabled = !destination.value;
       }
     });
-    return { update };
+    return { update, clearStatus: () => { status.textContent = ""; } };
   }
   globalThis.LexisPopupManualTerm = { mount };
 })();

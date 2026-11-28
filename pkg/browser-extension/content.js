@@ -5,6 +5,7 @@ let selBtn = null;
 let selectionPillAnchor = null;
 let aliasMenuSequence = 0;
 function hideSelBtn() {
+  selBtn?.lexisMenuCleanup?.();
   if (selBtn) { selBtn.remove(); selBtn = null; }
   selectionPillAnchor = null;
   document.querySelectorAll(".lexis-web-folderlist,.lexis-web-alias-results").forEach((element) => element.remove());
@@ -17,11 +18,13 @@ function isSelectionUiTarget(target) {
 }
 function positionSelBtn() {
   if (!selBtn || !selectionPillAnchor) return;
+  selBtn.style.setProperty("--lexis-pill-scale", String(selectionPillScale));
   const position = LexisPillPosition.positionBrowserSelectionPill(selectionPillAnchor,
     { width: selBtn.offsetWidth, height: selBtn.offsetHeight },
     { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight }, selectionPillOffset);
   selBtn.style.left = position.left + window.scrollX + "px";
   selBtn.style.top = position.top + window.scrollY + "px";
+  selBtn.lexisMenuPosition?.();
 }
 function hasWordContent(text) { return /[\p{L}\p{N}]/u.test(text); }
 function isSelectionCandidate(text) {
@@ -50,15 +53,16 @@ function onSelect() {
   if (excludedKeys && excludedKeys.has(selectedKey)) {
     hideSelBtn();
     selBtn = document.createElement("button");
+    selBtn.lang = LexisWebI18n.language();
     selBtn.className = "lexis-web-selbtn";
-    selBtn.textContent = "取消排除";
-    selBtn.title = "去掉排除标签,恢复高亮";
+    selBtn.textContent = webT("unexclude");
+    selBtn.title = webT("unexcludeHint");
     selBtn.addEventListener("mousedown", (e) => e.preventDefault());
     selBtn.addEventListener("click", async () => {
       selBtn.disabled = true; selBtn.textContent = "…";
       // 逐个去掉该词身上命中的全部排除标签
       const exSet = excludeSet();
-      const wordTags = (keyTags && keyTags.get(selectedKey)) || [];
+      const wordTags = keyMeta?.get(selectedKey)?.tags || [];
       const toRemove = [...new Set(wordTags.filter((t) => exSet.has(t)))];
       let ok = false;
       for (const tag of toRemove) {
@@ -83,12 +87,13 @@ function onSelect() {
   const fname = (f) => (String(f).split("/").pop() || f);
 
   const pill = document.createElement("div");
+  pill.lang = LexisWebI18n.language();
   pill.className = "lexis-web-selpill";
 
   const addBtn = document.createElement("button");
   addBtn.className = "lexis-web-selbtn-pill";
   addBtn.textContent = "＋";
-  addBtn.title = "直接以选中词为标题建新词";
+  addBtn.title = webT("selectionAdd");
   addBtn.addEventListener("mousedown", (e) => e.preventDefault());
   addBtn.addEventListener("click", async () => {
     addBtn.disabled = true; addBtn.textContent = "…";
@@ -103,10 +108,11 @@ function onSelect() {
     folderBtn = document.createElement("button");
     folderBtn.className = "lexis-web-selbtn-pill lexis-web-selfolder";
     folderBtn.textContent = fname(selFolder);
-    folderBtn.title = "选择加到哪个词典(文件夹)";
+    folderBtn.title = webT("selectionFolder");
     folderBtn.addEventListener("mousedown", (e) => e.preventDefault());
     let flist = null;
     const closeFList = () => { if (flist) { flist.remove(); flist = null; document.removeEventListener("mousedown", onFDown); } };
+    pill.lexisMenuCleanup = closeFList;
     const onFDown = (e) => { if (flist && !flist.contains(e.target) && e.target !== folderBtn) closeFList(); };
     folderBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -139,16 +145,17 @@ function onSelect() {
   const aliasBtn = document.createElement("button");
   aliasBtn.className = "lexis-web-selbtn-pill lexis-web-selalias";
   aliasBtn.textContent = "🔗";
-  aliasBtn.title = "把选中词作为别名,归入另一个词";
+  aliasBtn.title = webT("selectionAlias");
   aliasBtn.addEventListener("mousedown", (e) => e.preventDefault());
   aliasBtn.addEventListener("click", () => {
     const input = document.createElement("input");
     input.type = "text";
     input.className = "lexis-web-selinput";
     input.value = text;
-    input.placeholder = "输入原形或搜索已有词条";
+    input.placeholder = webT("aliasPlaceholder");
     input.addEventListener("mousedown", (e) => e.stopPropagation());
     const results = document.createElement("div");
+    results.lang = LexisWebI18n.language();
     results.className = "lexis-web-alias-results";
     results.setAttribute("role", "listbox");
     results.id = `lexis-web-alias-options-${++aliasMenuSequence}`;
@@ -230,7 +237,7 @@ function onSelect() {
         row.title = primaryValue;
         row.appendChild(title);
         const action = document.createElement("small");
-        action.textContent = exactTarget ? `归入「${exactTarget.title}」` : "新建词条";
+        action.textContent = exactTarget ? webT("aliasTarget", { entry: exactTarget.title }) : webT("newEntry");
         row.appendChild(action);
         row.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); });
         row.addEventListener("click", () => { void chooseAt(0); });
@@ -239,7 +246,7 @@ function onSelect() {
       if (!hasPrimary && !matches.length) {
         const empty = document.createElement("div");
         empty.className = "lexis-web-alias-empty";
-        empty.textContent = "没有匹配词条";
+        empty.textContent = webT("noMatches");
         results.appendChild(empty);
       } else {
         const offset = hasPrimary ? 1 : 0;
@@ -278,6 +285,8 @@ function onSelect() {
     });
     input.addEventListener("blur", () => setTimeout(() => { if (document.body.contains(input)) hideSelBtn(); }, 150));
     aliasBtn.replaceWith(input);
+    pill.lexisMenuPosition = placeResults;
+    positionSelBtn();
     input.focus();
     render();
     input.select();
@@ -337,13 +346,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
 // ---- 启动 / 配置变化 ----
 async function init() {
-  const { cfg: c, words, styleConfig, lastSelectionFolder: savedFolder, popoverSize: savedPopoverSize, siteDictionaryVisibility: savedVisibility, selectionPillOffset: savedPillOffset } = await chrome.storage.local.get(["cfg", "words", "styleConfig", "lastSelectionFolder", "popoverSize", "siteDictionaryVisibility", "selectionPillOffset"]);
+  const { cfg: c, words, styleConfig, lastSelectionFolder: savedFolder, popoverSize: savedPopoverSize, siteDictionaryVisibility: savedVisibility, selectionPillOffset: savedPillOffset, selectionPillScale: savedPillScale } = await chrome.storage.local.get(["cfg", "words", "styleConfig", "lastSelectionFolder", "popoverSize", "siteDictionaryVisibility", "selectionPillOffset", "selectionPillScale"]);
   cfg = Object.assign({}, DEFAULT_CFG, c || {});
   styleCfg = styleConfig || null;
+  LexisWebI18n.setLanguage(cfg.language, styleCfg?.language);
   siteDictionaryVisibility = savedVisibility || {};
   lastSelectionFolder = typeof savedFolder === "string" ? savedFolder : "";
   popoverSize = savedPopoverSize && typeof savedPopoverSize === "object" ? savedPopoverSize : null;
   selectionPillOffset = LexisPillPosition.normalizePillOffset(savedPillOffset);
+  selectionPillScale = LexisPillPosition.normalizePillScale(savedPillScale);
   applyTheme();
   build(words || []);
   if ((words || []).length && !(words || []).some((word) => Object.prototype.hasOwnProperty.call(word, "p"))) {
@@ -357,17 +368,34 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
   (async () => {
     const oldCfg = cfg ? Object.assign({}, cfg) : null;
+    if (changes.words || changes.styleConfig || changes.cfg) detailCache.clear();
     if (changes.cfg) {
       cfg = Object.assign({}, DEFAULT_CFG, changes.cfg.newValue || {});
       applyTheme();
-      if (!cfg.highlight) { unwrapAll(); removePop(); }
+      if (!cfg.highlight) {
+        if (document.hidden) refreshOnResume = true; else unwrapAll();
+        removePop();
+      }
     }
     if (changes.styleConfig) styleCfg = changes.styleConfig.newValue || null;
+    if (changes.cfg || changes.styleConfig) {
+      const previousLanguage = LexisWebI18n.language();
+      if (LexisWebI18n.setLanguage(cfg?.language, styleCfg?.language) !== previousLanguage) {
+        detailCache.clear();
+        removePop();
+        hideSelBtn();
+        scheduleSel();
+      }
+    }
     if (changes.siteDictionaryVisibility) siteDictionaryVisibility = changes.siteDictionaryVisibility.newValue || {};
     if (changes.lastSelectionFolder) lastSelectionFolder = typeof changes.lastSelectionFolder.newValue === "string" ? changes.lastSelectionFolder.newValue : "";
     if (changes.popoverSize) popoverSize = changes.popoverSize.newValue || null;
     if (changes.selectionPillOffset) {
       selectionPillOffset = LexisPillPosition.normalizePillOffset(changes.selectionPillOffset.newValue);
+      positionSelBtn();
+    }
+    if (changes.selectionPillScale) {
+      selectionPillScale = LexisPillPosition.normalizePillScale(changes.selectionPillScale.newValue);
       positionSelBtn();
     }
     if (changes.words) build(changes.words.newValue || []);
@@ -377,6 +405,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     if (oldCfg && oldCfg.showMemoryCurve !== cfg.showMemoryCurve) removePop();
     if (cfg && cfg.highlight) {
       if (changes.words || changes.styleConfig || changes.siteDictionaryVisibility || styleChanged || (changes.cfg && changes.cfg.newValue && changes.cfg.newValue.highlight && !(changes.cfg.oldValue || {}).highlight)) {
+        if (document.hidden) { refreshOnResume = true; return; }
         unwrapAll();
         scan(document.body);
         startObserver();

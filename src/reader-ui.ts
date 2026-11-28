@@ -100,7 +100,7 @@ function createReaderUi({ buildCurveSVG, recentReviewDates, FSRS, addDaysStr, da
   // 笔记内 ```lexis 代码块:曲线 + 相关词 + 出现过的地方
   async renderLexisBlock(el: HTMLElement, ctx: MarkdownPostProcessorContext, src: string): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
-    if (!(file instanceof TFile)) { el.setText("Lexis:无法识别当前笔记"); return; }
+    if (!(file instanceof TFile)) { el.setText(this.t("reader.unknownNote")); return; }
     const word = file.basename;
     el.addClass("lexis-block");
     const parts = (src || "").trim().split(/\s+/).filter(Boolean);
@@ -116,8 +116,8 @@ function createReaderUi({ buildCurveSVG, recentReviewDates, FSRS, addDaysStr, da
       const card = this.readCard(file);
       const svg = this.buildCurveSVG(card);
       if (svg) {
-        const due = card.due ? ` · 下次复习 ${String(card.due).slice(0, 10)}` : "";
-        el.createDiv({ cls: "lexis-section-title", text: `🧠 记忆曲线（复习日期 × 保留率${due}）` });
+        const due = card.due ? this.t("curve.nextReview", { date: card.due.slice(0, 10) }) : "";
+        el.createDiv({ cls: "lexis-section-title", text: this.t("curve.blockTitle", { due }) });
         const curve = el.createDiv({ cls: "lexis-curve" });
         const dates = recentReviewDates(card);
         if (dates.length) curve.createDiv({ cls: "lexis-curve-history", text: this.t("curve.recentReviews", { dates: dates.map((date) => date.slice(5)).join(" · ") }) });
@@ -136,14 +136,14 @@ function createReaderUi({ buildCurveSVG, recentReviewDates, FSRS, addDaysStr, da
       const list = (await this.findOccurrences(word)).filter((o) => !curated.has(o.file.basename.toLowerCase()));
       if (!list.length) return;
       const det = el.createEl("details", { cls: "lexis-occ-details" });
-      det.createEl("summary", { text: `📍 出现过的地方 (${list.length})` });
+      det.createEl("summary", { text: "📍 " + this.t("popover.occurrences", { count: list.length }) });
       const occWrap = det.createDiv();
       const comp = new obsidian.MarkdownRenderChild(el); ctx.addChild(comp);
       for (const o of list) {
         const dd = occWrap.createDiv({ cls: "lexis-occ" });
         await this.renderSentence(dd, o.sentence, word, comp);
         const add = dd.createSpan({ cls: "lexis-occ-add", text: " ➕" });
-        add.setAttribute("title", "收藏到出处");
+        add.setAttribute("title", this.t("popover.addOccurrence"));
         add.addEventListener("click", () => { void (async () => {
           if (add.dataset.done) return;
           add.dataset.done = "1";

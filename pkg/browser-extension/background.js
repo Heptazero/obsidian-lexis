@@ -88,12 +88,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         } else sendResponse(data || { ok: false, error: "no-data" });
         return;
       }
-      if (msg.type === "detail") {
-        sendResponse(await sharedRequest("detail", msg.key, () => api(cfg, "/word", { query: { key: msg.key } })));
-        return;
-      }
-      if (msg.type === "occurrences") {
-        sendResponse(await sharedRequest("occurrences", msg.key, () => api(cfg, "/occurrences", { query: { key: msg.key }, timeoutMs: OCCURRENCE_TIMEOUT_MS })));
+      if (msg.type === "detail" || msg.type === "occurrences") {
+        const query = { key: msg.key };
+        if (msg.language === "en" || msg.language === "zh") query.lang = msg.language;
+        const occurrences = msg.type === "occurrences";
+        sendResponse(await sharedRequest(msg.type, JSON.stringify(query), () => api(cfg, occurrences ? "/occurrences" : "/word",
+          { query, timeoutMs: occurrences ? OCCURRENCE_TIMEOUT_MS : REQUEST_TIMEOUT_MS })));
         return;
       }
       if (msg.type === "delete") {
@@ -120,7 +120,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         return;
       }
       if (msg.type === "manual-add") {
-        sendResponse(await api(cfg, "/manual-add", { method: "POST", body: msg.payload || {} }));
+        const query = msg.language === "en" || msg.language === "zh" ? { lang: msg.language } : undefined;
+        sendResponse(await api(cfg, "/manual-add", { method: "POST", body: msg.payload || {}, query }));
         return;
       }
       if (msg.type === "add") {

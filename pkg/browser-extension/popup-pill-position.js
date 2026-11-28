@@ -1,8 +1,11 @@
 // Browser-only state; no bridge request or Obsidian setting is involved.
 globalThis.LexisPillPositionEditor = {
-  mount(container, initial, save) {
-    const { normalizePillOffset, positionSelectionPill, positionBrowserSelectionPill } = LexisPillPosition;
+  mount(container, initial, save, initialScale = 1, saveScale = () => {}) {
+    const { normalizePillOffset, normalizePillScale, positionSelectionPill, positionBrowserSelectionPill } = LexisPillPosition;
     let offset = normalizePillOffset(initial), drag = null;
+    let scale = normalizePillScale(initialScale);
+    const scaleInput = container.querySelector('[data-pill-scale]');
+    const scaleValue = container.querySelector('[data-pill-scale-value]');
     const preview = container.querySelector('.pill-position-preview');
     const selection = container.querySelector('.pill-position-selection');
     const handle = container.querySelector('.pill-position-handle');
@@ -16,11 +19,18 @@ globalThis.LexisPillPositionEditor = {
     };
     const persist = () => save({ ...offset });
     function render() {
+      handle.style.setProperty('--lexis-pill-scale', String(scale));
       const position = positionBrowserSelectionPill(anchor(), size(), viewport(), offset);
       handle.style.left = position.left + 'px';
       handle.style.top = position.top + 'px';
       for (const axis of ['x', 'y']) inputs[axis].value = offset[axis];
+      scaleInput.value = Math.round(scale * 100);
+      scaleValue.value = `${Math.round(scale * 100)}%`;
     }
+    scaleInput.addEventListener('input', () => {
+      scale = normalizePillScale(scaleInput.valueAsNumber / 100); render();
+    });
+    scaleInput.addEventListener('change', () => { void saveScale(scale); });
     for (const axis of ['x', 'y']) inputs[axis].addEventListener('change', () => {
       if (Number.isFinite(inputs[axis].valueAsNumber)) {
         offset[axis] = Math.round(inputs[axis].valueAsNumber);
@@ -29,7 +39,7 @@ globalThis.LexisPillPositionEditor = {
       render();
     });
     container.querySelector('.pill-position-reset').addEventListener('click', () => {
-      offset = { x: 0, y: 0 }; render(); void persist();
+      offset = { x: 0, y: 0 }; scale = 1; render(); void persist(); void saveScale(scale);
     });
     handle.addEventListener('pointerdown', event => {
       if (event.button !== 0 || drag) return;

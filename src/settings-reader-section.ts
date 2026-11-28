@@ -68,5 +68,5 @@ export function renderReaderSettings({ plugin, topSection, PathSuggest, mdFiles,
   occurrence.settingEl.addClass("lexis-template-setting");
   occurrence.controlEl.querySelector("textarea").rows = 4;
   new Setting(sources).setName(t("settings.annotationHeading")).setDesc(t("settings.annotationHeadingDesc"))
-    .addText((input) => input.setPlaceholder("#### 批注").setValue(plugin.settings.annotationHeading).onChange(async (value) => { plugin.settings.annotationHeading = value; await save(); }));
+    .addText((input) => input.setPlaceholder(t("settings.annotationHeadingExample")).setValue(plugin.settings.annotationHeading).onChange(async (value) => { plugin.settings.annotationHeading = value; await save(); }));
 }

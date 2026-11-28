@@ -8,7 +8,9 @@ import type { InlineCategoryOccurrence, LexisEntry, LexisSettings, LexisStats, R
 import { inlineCategoryLabel } from "./inline-category";
 import { buildCurveViewHtml } from "./curve-view";
 import { createMathCssExporter } from "./bridge-math-css";
+import { createI18n, type TranslationVars } from "./i18n";
 
+type Translate = (key: string, vars?: TranslationVars) => string;
 type Relation = { path: string; basename: string };
 type RelationBag = Record<string, Relation[]>;
 type CurveCard = { s?: number | null; due?: string | null; last?: string | null; history?: ReviewHistoryEvent[] };
@@ -37,7 +39,7 @@ function createBridgeRenderApi({ TFile, Component, recentReviewDates, escapeRe, 
     declare stats: LexisStats;
     declare inlineCategoryOccurrences: InlineCategoryOccurrence[];
     declare manifest: { version: string };
-    declare t: (key: string, vars?: Record<string, string | number | boolean | null | undefined>) => string;
+    declare t: Translate;
     declare getTags: (file: ObsidianTFile) => Set<string>;
     declare colorForEntry: (entry: LexisEntry) => string;
     declare highlightAlphaForEntry: (entry: LexisEntry) => number;
@@ -47,7 +49,7 @@ function createBridgeRenderApi({ TFile, Component, recentReviewDates, escapeRe, 
     declare dictColorMap: () => Record<string, string>;
     declare compactSections: (markdown: string) => string;
     declare hoverFeedback: (file: ObsidianTFile) => Promise<void>;
-    declare renderInlineEntryInto: (element: HTMLElement, entry: LexisEntry, component: ObsidianComponent) => Promise<void>;
+    declare renderInlineEntryInto: (element: HTMLElement, entry: LexisEntry, component: ObsidianComponent, t?: Translate) => Promise<void>;
     declare inVocabFolder: (path: string) => boolean;
     declare readCard: (file: ObsidianTFile) => CurveCard;
     declare buildCurveSVG: (card: CurveCard, limit?: number) => string | null;
@@ -79,16 +81,21 @@ function createBridgeRenderApi({ TFile, Component, recentReviewDates, escapeRe, 
   bridgeMathCss() {
     return exportMathCss(this.app.workspace.containerEl.ownerDocument);
   }
-  async bridgeWordDetail(key: unknown) {
+  bridgeTranslator(language: unknown): Translate {
+    const requested = language === "en" || language === "zh" ? language : null;
+    return requested ? createI18n(() => requested).t : this.t.bind(this);
+  }
+  async bridgeWordDetail(key: unknown, language?: unknown) {
     const k = this.resolveIndexKey(textValue(key));
     const e = this.index.get(k);
     if (!e) return { ok: false, error: "not-found" };
+    const t = this.bridgeTranslator(language);
     if (e.inline) {
       const heading = this.cardHeading(e);
-      const html = await this.renderInlineEntryHtml(e);
+      const html = await this.renderInlineEntryHtml(e, t);
       return {
         ok: true, word: e.display, base: e.canonical || e.display, file: e.file.path,
-        vault: this.app.vault.getName(), inline: true, category: e.category, markdown: e.annotation || "*(无批注)*",
+        vault: this.app.vault.getName(), inline: true, category: e.category, markdown: e.annotation || `*(${t("popover.noAnnotation")})*`,
         title: heading.title, subtitle: heading.subtitle, colorName: e.colorToken || "",
         html, mathCss: html.includes("<mjx-container") ? await this.bridgeMathCss() : "",
       };
@@ -101,7 +108,7 @@ function createBridgeRenderApi({ TFile, Component, recentReviewDates, escapeRe, 
       body = raw.replace(/^---\n[\s\S]*?\n---\n?/, "").replace(/```dataviewjs[\s\S]*?```/g, "").replace(/```dataview[\s\S]*?```/g, "").replace(/```(?:lexis|rel)\b[\s\S]*?```/g, "");
       body = this.compactSections(body.trim());
     } catch { /* The card can still render its metadata when the note cannot be read. */ }
-    const html = await this.bridgeFullHtml(e.file, e.display);
+    const html = await this.bridgeFullHtml(e.file, e.display, t);
     const heading = this.cardHeading(e);
     return {
       ok: true, word: e.display, base: e.file && e.file.basename, file: e.file && e.file.path,
@@ -112,11 +119,11 @@ function createBridgeRenderApi({ TFile, Component, recentReviewDates, escapeRe, 
       markdown: body, html, mathCss: html.includes("<mjx-container") ? await this.bridgeMathCss() : "",
     };
   }
-  async bridgeWordOccurrences(key: unknown) {
+  async bridgeWordOccurrences(key: unknown, language?: unknown) {
     const k = this.resolveIndexKey(textValue(key));
     const entry = this.index.get(k);
     if (!entry || entry.inline) return { ok: false, error: "not-found" };
-    const html = await this.lexisBlockHtml(entry.file, entry.display, "occ");
+    const html = await this.lexisBlockHtml(entry.file, entry.display, "occ", false, this.bridgeTranslator(language));
     return { ok: true, html, mathCss: html.includes("<mjx-container") ? await this.bridgeMathCss() : "" };
   }
   bridgeOlink(path: string, base: string) {
@@ -131,11 +138,11 @@ function createBridgeRenderApi({ TFile, Component, recentReviewDates, escapeRe, 
     if (!occurrence?.file) return "";
     return occurrence.file.path + (occurrence.page ? `#page=${occurrence.page}` : "");
   }
-  async renderInlineEntryHtml(entry: LexisEntry): Promise<string> {
+  async renderInlineEntryHtml(entry: LexisEntry, t = this.t.bind(this)): Promise<string> {
     const div = createDiv();
     const comp = new Component(); comp.load();
     try {
-      await this.renderInlineEntryInto(div, entry, comp);
+      await this.renderInlineEntryInto(div, entry, comp, t);
       await this.bridgePostProcess(div, entry.file.path);
       return div.innerHTML;
     } finally { comp.unload(); }
@@ -166,7 +173,7 @@ function createBridgeRenderApi({ TFile, Component, recentReviewDates, escapeRe, 
     div.querySelectorAll("iframe").forEach((frame) => frame.remove());
   }
   // 整篇笔记渲成 HTML,且 ```lexis 块在原位渲染(保持文档顺序),供浏览器扩展悬浮卡用
-  async bridgeFullHtml(file: ObsidianTFile, display: string): Promise<string> {
+  async bridgeFullHtml(file: ObsidianTFile, display: string, t = this.t.bind(this)): Promise<string> {
     let raw = "";
     try { raw = await this.app.vault.cachedRead(file); } catch { return ""; }
     raw = raw.replace(/^---\n[\s\S]*?\n---\n?/, "").replace(/```dataviewjs[\s\S]*?```/g, "").replace(/```dataview[\s\S]*?```/g, "");
@@ -181,7 +188,7 @@ function createBridgeRenderApi({ TFile, Component, recentReviewDates, escapeRe, 
     for (let i = 0; i < blocks.length; i++) {
       const marker = `@@LEXIS${i}@@`;
       const host = Array.from(div.querySelectorAll<HTMLElement>("p, div, li")).find((element) => element.textContent.trim() === marker);
-      const html = await this.lexisBlockHtml(file, display, blocks[i], true);
+      const html = await this.lexisBlockHtml(file, display, blocks[i], true, t);
       if (!host) continue;
       if (!html || !html.trim()) {
         // 块为空 → 连同它紧挨着的空标题一起去掉(等价于 compactSections 丢空段)
@@ -224,7 +231,7 @@ function createBridgeRenderApi({ TFile, Component, recentReviewDates, escapeRe, 
     return out;
   }
   // 单个 ```lexis 块 → HTML(对应 renderLexisBlock 的各模式,带 obsidian:// 链接)
-  async lexisBlockHtml(file: ObsidianTFile, display: string, src: string, deferOccurrences = false): Promise<string> {
+  async lexisBlockHtml(file: ObsidianTFile, display: string, src: string, deferOccurrences = false, t = this.t.bind(this)): Promise<string> {
     const parts = (src || "").trim().split(/\s+/).filter(Boolean);
     const m = (parts[0] || "").toLowerCase();
     const typeArg = parts.slice(1).join(" ");
@@ -235,8 +242,8 @@ function createBridgeRenderApi({ TFile, Component, recentReviewDates, escapeRe, 
       const resolved = this.app.metadataCache.resolvedLinks || {};
       const map = new Map<string, string>();
       for (const s in resolved) if (this.inVocabFolder(s) && resolved[s] && resolved[s][file.path]) { const sf = this.app.vault.getAbstractFileByPath(s); if (sf instanceof TFile) map.set(s, sf.basename); }
-      let h = `<div class="lexis-web-sec">${escHtml(this.t("relation.backlinks", { count: map.size }))}</div>`;
-      if (!map.size) return h + `<div class="lexis-web-occ lexis-web-dim">${escHtml(this.t("relation.noBacklinks"))}</div>`;
+      let h = `<div class="lexis-web-sec">${escHtml(t("relation.backlinks", { count: map.size }))}</div>`;
+      if (!map.size) return h + `<div class="lexis-web-occ lexis-web-dim">${escHtml(t("relation.noBacklinks"))}</div>`;
       return h + `<div class="lexis-web-rel">` + [...map].map(([p, b]) => olink(p, b)).join("") + `</div>`;
     }
     const showCurve = m === "" || m === "curve" || m === "all";
@@ -247,11 +254,11 @@ function createBridgeRenderApi({ TFile, Component, recentReviewDates, escapeRe, 
       const card = this.readCard(file);
       const svg = this.buildCurveSVG(card);
       if (svg) {
-        const due = card.due ? ` · 下次复习 ${String(card.due).slice(0, 10)}` : "";
+        const due = card.due ? t("curve.nextReview", { date: card.due.slice(0, 10) }) : "";
         const dates = recentReviewDates(card);
-        const history = dates.length ? `<div class="lexis-curve-history">${escHtml(this.t("curve.recentReviews", { dates: dates.map((date) => date.slice(5)).join(" · ") }))}</div>` : "";
-        const view = buildCurveViewHtml(card, this.buildCurveSVG.bind(this), this.t.bind(this));
-        html += `<div class="lexis-web-sec">🧠 记忆曲线（复习日期 × 保留率${due}）</div><div class="lexis-web-curve">${history}${view}</div>`;
+        const history = dates.length ? `<div class="lexis-curve-history">${escHtml(t("curve.recentReviews", { dates: dates.map((date) => date.slice(5)).join(" · ") }))}</div>` : "";
+        const view = buildCurveViewHtml(card, this.buildCurveSVG.bind(this), t);
+        html += `<div class="lexis-web-sec">${escHtml(t("curve.blockTitle", { due }))}</div><div class="lexis-web-curve">${history}${view}</div>`;
       }
     }
     if (showRelated && this.settings.showRelated) {
@@ -266,22 +273,22 @@ function createBridgeRenderApi({ TFile, Component, recentReviewDates, escapeRe, 
           if (map.size) html += `<div class="lexis-web-rel">` + [...map].map(([p, b]) => olink(p, b)).join("") + `</div>`;
         } else {
           // 不带类型(如悬浮卡空块):全部分类,各自带标题
-          for (const t of relationTypes(out, inc)) {
-            const map = relMap(out, [t]); for (const [p, b] of relMap(inc, [t])) map.set(p, b);
+          for (const type of relationTypes(out, inc)) {
+            const map = relMap(out, [type]); for (const [p, b] of relMap(inc, [type])) map.set(p, b);
             if (!map.size) continue;
-            html += `<div class="lexis-web-sec">🔗 ${escHtml(t)}</div><div class="lexis-web-rel">` + [...map].map(([p, b]) => olink(p, b)).join("") + `</div>`;
+            html += `<div class="lexis-web-sec">🔗 ${escHtml(type === "相关" ? t("relation.defaultGroup") : type)}</div><div class="lexis-web-rel">` + [...map].map(([p, b]) => olink(p, b)).join("") + `</div>`;
           }
         }
       } catch { /* Related links are supplemental card content. */ }
     }
-    if (showOcc && deferOccurrences) html += `<div class="lexis-web-occ-pending">出处加载中…</div>`;
+    if (showOcc && deferOccurrences) html += `<div class="lexis-web-occ-pending">${escHtml(t("popover.loadingOccurrences"))}</div>`;
     else if (showOcc) {
       try {
         const list = await this.findOccurrences(display);
         const curated = await this.getCuratedSourcePaths(file);
         const fresh = list.filter((o) => !curated.has(o.file.basename.toLowerCase()));
-        html += `<div class="lexis-web-sec">📍 出现过的地方 (${fresh.length})</div>`;
-        if (!fresh.length) html += `<div class="lexis-web-occ lexis-web-dim">(没有未收藏的新出处)</div>`;
+        html += `<div class="lexis-web-sec">📍 ${escHtml(t("popover.occurrences", { count: fresh.length }))}</div>`;
+        if (!fresh.length) html += `<div class="lexis-web-occ lexis-web-dim">(${escHtml(t("popover.noOccurrences"))})</div>`;
         else {
           // 出处走 Markdown 渲染(不然 LaTeX 只会是原始 $...$ 文本),同批渲染完再统一 flush 一次数学排版队列
           const comp = new Component(); comp.load();

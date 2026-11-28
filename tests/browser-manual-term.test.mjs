@@ -5,9 +5,12 @@ import vm from "node:vm";
 import { build } from "esbuild";
 
 const popup = await readFile("pkg/browser-extension/popup-manual-term.js", "utf8");
+const i18n = await readFile("pkg/browser-extension/i18n.js", "utf8");
 
-function fixture(pageUrl) {
+function fixture(pageUrl, language = "en") {
   const context = { URL };
+  vm.runInNewContext(i18n, context);
+  context.LexisWebI18n.setLanguage(language);
   vm.runInNewContext(popup, context);
   const field = () => {
     const label = {};
@@ -59,16 +62,18 @@ test("on restricted pages the source is unavailable but adding a term still work
   f.fields.term.value = "term";
   await f.submit();
   assert.equal(f.calls[0].sourceUrl, "");
+  assert.equal(f.status.textContent, "Added to Obsidian.");
 });
 
 test("manual add bridge rejects unauthorized requests and shares the Obsidian save path", async () => {
   const bundle = await build({ entryPoints: ["src/bridge-server.ts"], bundle: true, write: false, format: "esm", platform: "node" });
   const { createBridgeServer } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`);
   const calls = [];
+  const languages = [];
   const Bridge = createBridgeServer({ Notice: class {}, Platform: {} });
   const bridge = new Bridge({
     settings: { bridgeToken: "fixture" },
-    saveManualTerm: async (draft) => { calls.push(draft); },
+    saveManualTerm: async (draft, language) => { calls.push(draft); languages.push(language); },
     bridgeAddWord: async () => ({ ok: true, legacy: true }),
   });
   bridge.readBody = async () => ({ term: "field", folder: "Words", aliases: "domain", definition: "description", sourceUrl: "https://example.test/" });
@@ -82,7 +87,8 @@ test("manual add bridge rejects unauthorized requests and shares the Obsidian sa
   };
   assert.equal((await request("/manual-add", "wrong")).status, 401);
   assert.equal(calls.length, 0);
-  assert.equal((await request("/manual-add", "fixture")).body.ok, true);
+  assert.equal((await request("/manual-add?lang=en", "fixture")).body.ok, true);
+  assert.deepEqual(languages, ["en"]);
   assert.deepEqual(calls[0], await bridge.readBody());
   assert.equal((await request("/add", "fixture")).body.legacy, true);
 });

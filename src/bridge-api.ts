@@ -438,6 +438,7 @@ function createBridgeApi({ DEFAULT_SETTINGS, TFile, Component, todayStr, recentR
     return {
       ok: true, version: this.manifest.version, count: words.length, words,
       styleConfig: {
+        language: this.settings.language,
         tagRules: this.settings.tagRules || [],
         highlightColor: this.effectiveHighlightColor(),
         highlightOpacity: this.settings.highlightOpacity,

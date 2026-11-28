@@ -184,7 +184,7 @@ export abstract class LexisPluginDictionary extends LexisPluginBase {
       for (const r of (out[t] || [])) map.set(r.path, r.basename);
       for (const r of (inc[t] || [])) map.set(r.path, r.basename);
       if (!map.size) continue;
-      container.createDiv({ cls: "lexis-section-title", text: "🔗 " + t });
+      container.createDiv({ cls: "lexis-section-title", text: "🔗 " + (t === "相关" ? this.t("relation.defaultGroup") : t) });
       const w = container.createDiv({ cls: "lexis-related" });
       for (const [path, basename] of map) { this.relLink(w, path, basename); n++; }
     }

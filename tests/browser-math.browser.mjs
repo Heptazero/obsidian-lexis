@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { withChromeFixture, delay } from "./helpers/chrome-fixture.mjs";
 
 const math = await readFile("pkg/browser-extension/content-math.js", "utf8");
+const i18n = await readFile("pkg/browser-extension/i18n.js", "utf8");
 const page = await readFile("pkg/browser-extension/math-source-page.js", "utf8");
 const html = '<!doctype html><html><body><div id="fixture"></div></body></html>';
 await withChromeFixture(html, async (cdp, url) => {
@@ -20,7 +21,7 @@ await withChromeFixture(html, async (cdp, url) => {
     const frame = (await cdp("Page.getFrameTree")).frameTree.frame.id;
     context = (await cdp("Page.createIsolatedWorld", { frameId: frame, worldName: "lexis-test-isolated" })).executionContextId;
   }
-  await cdp("Runtime.evaluate", { expression: math, contextId: context });
+  await cdp("Runtime.evaluate", { expression: i18n + "\n" + math, contextId: context });
   const setup = await cdp("Runtime.evaluate", { expression: `(() => {
     const root = document.getElementById("fixture");
     root.innerHTML = '<p id="katex">First sentence. A term <span class="katex"><span class="katex-html">duplicate x x x</span><span class="katex-mathml"><math><semantics><mi>x</mi><annotation encoding="application/x-tex">x^{2}+1.5</annotation></semantics></math></span></span> works.</p><p id="block">Before <span class="katex-display"><span class="katex"><span class="katex-html">display duplicate</span><annotation encoding="application/x-tex">a=1</annotation></span></span> after.</p><p id="mjx">A vector <mjx-container display="true"><svg></svg></mjx-container> is useful.</p><p id="legacy">A legacy <span class="MathJax">duplicate text</span><script type="math/tex">z^{3}</script> formula.</p><p id="repeat">Same. Same with <span data-latex="t=3.14">duplicate</span> works.</p>';

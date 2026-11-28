@@ -3,6 +3,7 @@
 import type { App, Component as ObsidianComponent, TFile as ObsidianTFile } from "obsidian";
 import { maskSyntaxAnswers } from "./flashcard-syntax";
 import type { LexisEntry, LexisSettings } from "./types";
+import type { TranslationVars } from "./i18n";
 
 interface ReaderContentDependencies {
   boundedSource: (value: string) => string;
@@ -14,6 +15,7 @@ function createReaderContent({ boundedSource, Component, renderLexisMarkdown }: 
   class ReaderContent {
     declare app: App;
     declare settings: LexisSettings;
+    declare t: (key: string, vars?: TranslationVars) => string;
     declare isInlineSourceFile: (file: ObsidianTFile | null | undefined) => boolean;
 
     boldMatchesInPlace(el: HTMLElement, word: string): void {
@@ -70,7 +72,7 @@ function createReaderContent({ boundedSource, Component, renderLexisMarkdown }: 
         block: this.settings.flashcardBlockTemplate,
         cloze: this.settings.flashcardClozeTemplate,
       }, this.isInlineSourceFile(file) ? { inlineEntryDelimiter: this.settings.inlineEntryDelimiter } : {});
-      const markdown = this.compactSections(stripped.trim()) || "*(空)*";
+      const markdown = this.compactSections(stripped.trim()) || `*(${this.t("common.empty")})*`;
       el.empty();
       await renderLexisMarkdown(this.app, markdown, el, file.path, comp);
       const headings = el.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6");
@@ -89,10 +91,10 @@ function createReaderContent({ boundedSource, Component, renderLexisMarkdown }: 
       for (const heading of emptyHeadings) heading.remove();
     }
 
-    async renderInlineEntryInto(el: HTMLElement, entry: LexisEntry, comp: ObsidianComponent): Promise<void> {
+    async renderInlineEntryInto(el: HTMLElement, entry: LexisEntry, comp: ObsidianComponent, t = this.t.bind(this)): Promise<void> {
       el.empty();
       const content = el.createDiv({ cls: "lexis-inline-annotation" });
-      await renderLexisMarkdown(this.app, entry.annotation || "*(无批注)*", content, entry.file.path, comp);
+      await renderLexisMarkdown(this.app, entry.annotation || `*(${t("popover.noAnnotation")})*`, content, entry.file.path, comp);
     }
   }
   const { constructor: _constructor, ...descriptors } = Object.getOwnPropertyDescriptors(ReaderContent.prototype);

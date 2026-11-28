@@ -33,6 +33,13 @@
     check(nativeSelection.toString() === 'screenword' && fixtureStore.styleConfig.selectionPillOffset === undefined,
       "position changes preserve the composed selection and do not modify Obsidian style data");
     await chrome.storage.local.set({ selectionPillOffset: {x:0,y:0} });
+    await chrome.storage.local.set({ selectionPillScale: 1.5 });
+    check(selBtn === originalPill && getComputedStyle(selBtn.querySelector('button')).fontSize === '18px'
+      && selBtn.getBoundingClientRect().height > originalPosition.height * 1.4,
+      "local size updates the existing pill without rebuilding or clearing selection");
+    check(nativeSelection.toString() === 'screenword' && fixtureStore.styleConfig.selectionPillScale === undefined,
+      "size changes never leak into Obsidian bridge settings");
+    await chrome.storage.local.set({ selectionPillScale: 1 });
     const source = LexisWebSource.capture(screenNode);
     check(source.title.endsWith('01:23') && source.url === location.href, "screen source records its player time and keeps unknown-platform URL unchanged");
     const pillAdd = selBtn.querySelector('button');
@@ -154,6 +161,76 @@
     after.host && document.body.appendChild(after.host);
     await sleep();
     check(hl(after.root).length === 1 && after.root.adoptedStyleSheets.length === 1, "reattached component observed without duplicate style installation");
+
+    // Exercise background/foreground transitions without depending on browser focus.
+    let fixtureHidden = false;
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => fixtureHidden });
+    detailCache.set("warm", { ok: true, html: "definition" });
+    fixtureHidden = true;
+    document.dispatchEvent(new Event("visibilitychange"));
+    check(detailCache.size === 0 && mathFonts.size === 0 && currentSpan === null, "background releases cached cards, formula fonts and hover anchor");
+    check(pageScope.roots().length === 1 && pendingRoots.size === 0 && selectionDeferredRoots.size === 0, "background disconnects component observers and clears node queues");
+    reading.textContent = "Lexis background update";
+    const hiddenComponent = fixtureHost(document.body);
+    hiddenComponent.root.innerHTML = '<p>Lexis hidden component</p>';
+    await sleep();
+    check(!hl(reading).length && !hl(hiddenComponent.root).length, "background mutations do not trigger scans");
+    await preloadVisibleDetails();
+    check(detailCache.size === 0, "background preload does not refill released cache");
+    await chrome.storage.local.set({ siteDictionaryVisibility: { [currentSite]: { "10_atom": false } } });
+    fixtureHidden = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await sleep();
+    check(!pageScope.queryAll('.lexis-web-hl').length, "foreground applies dictionary switches changed while observers were paused");
+    await chrome.storage.local.set({ siteDictionaryVisibility: {} });
+    await sleep();
+    check(hl(reading).length === 1 && hl(hiddenComponent.root).length === 1, "foreground rescans updated text and discovers newly attached components");
+    fixtureHidden = true;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await chrome.storage.local.set({ cfg: { ...fixtureStore.cfg, highlight: false } });
+    fixtureHidden = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await sleep();
+    check(!pageScope.queryAll('.lexis-web-hl').length, "background global disable also unwraps shadow highlights after resume");
+    await chrome.storage.local.set({ cfg: { ...fixtureStore.cfg, highlight: true } });
+    await sleep();
+    const anchor = hl(reading)[0];
+    hoverTarget = anchor;
+    await showPop(anchor);
+    check(popHost?.isConnected && currentSpan === anchor, "hover card reopens after background cleanup");
+    removePop();
+    check(currentSpan === null, "closing a card drops the DOM anchor reference");
+
+    const originalAdd = document.addEventListener.bind(document);
+    const originalRemove = document.removeEventListener.bind(document);
+    const menuListeners = new Set();
+    document.addEventListener = (name, listener, options) => { if (name === 'mousedown') menuListeners.add(listener); originalAdd(name, listener, options); };
+    document.removeEventListener = (name, listener, options) => { if (name === 'mousedown') menuListeners.delete(listener); originalRemove(name, listener, options); };
+    styleCfg.dicts = ['10_atom', '11_reference'];
+    hoverTarget = anchor;
+    await showPop(anchor);
+    pop.querySelector('.lexis-web-dict').click();
+    pop.querySelector('.lexis-web-tag-add').click();
+    check(menuListeners.size === 2, "card menus register exactly two outside handlers");
+    const previousBox = pop;
+    renderDetail(pop, {ok:true,word:'lexis',file:'10_atom/lexis.md',html:'<p>definition</p>',tags:[]});
+    check(menuListeners.size === 0 && pop === previousBox, "rerender removes menu handlers without replacing the card");
+    pop.querySelector('.lexis-web-tag-add').click();
+    removePop();
+    check(menuListeners.size === 0, "closing a card removes menu handlers");
+    const selectionText = reading.lastChild;
+    const unknownStart = selectionText.nodeValue.indexOf('background');
+    // Use known text that is not in the dictionary to open the selection folder menu.
+    select(selectionText, Math.max(0, unknownStart), selectionText.nodeValue.length);
+    onSelect();
+    selBtn.querySelector('.lexis-web-selfolder').click();
+    check(menuListeners.size === 1, "selection folder menu registers its outside handler");
+    hideSelBtn();
+    check(menuListeners.size === 0, "hiding the selection pill removes its folder handler");
+    nativeSelection.removeAllRanges();
+    document.addEventListener = originalAdd;
+    document.removeEventListener = originalRemove;
+    delete document.hidden;
     document.body.setAttribute("data-lexis-ignore", "");
     document.body.textContent = JSON.stringify({ ok: true, checks });
   } catch (error) {
