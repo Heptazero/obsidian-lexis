@@ -49,5 +49,6 @@ test("highlights static code blocks without touching code editors", async () => 
   assert.equal(tags.includes("CODE"), false);
   assert.equal(tags.includes("PRE"), false);
   assert.match(source, /CODE_EDITOR_SELECTOR/);
-  assert.match(source, /p\.matches\(CODE_EDITOR_SELECTOR\)/);
+  assert.match(source, /elementProto\.matches\.call\(element, selector\)/);
+  assert.match(source, /matches\(p, blocked\)/);
 });

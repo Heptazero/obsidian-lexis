@@ -10,6 +10,48 @@
   try {
     await sleep();
     check(hl(document).length === 1 && hl(fixturePanel.root).length === 2 && hl(fixtureNested.root).length === 1, "initial page, shadow and nested highlights");
+    const scanErrors = [];
+    const recordError = (event) => scanErrors.push(event.message);
+    window.addEventListener("error", recordError);
+    const transientLink = document.createElement("a");
+    transientLink.href = "https://example.test/watch";
+    transientLink.textContent = "Lexis";
+    const survivingLink = transientLink.cloneNode(true);
+    document.body.append(transientLink);
+    transientLink.firstChild.data = "Lexis transient";
+    transientLink.setAttribute("aria-hidden", "true");
+    transientLink.remove();
+    document.body.append(survivingLink);
+    await sleep();
+    window.removeEventListener("error", recordError);
+    check(!scanErrors.length && hl(survivingLink).length === 1, "transient URL anchors do not interrupt live links in the same mutation batch");
+    check(LexisWebDom.parentAcross(transientLink) === null && !LexisWebDom.ignored(transientLink), "a detached URL anchor is not a shadow host");
+    survivingLink.remove();
+    const stableMark = hl(document.querySelector("#outside"))[0];
+    const form = document.createElement("form");
+    form.innerHTML = '<input name="matches"><input name="children"><input name="replaceChild"><p>Lexis glossary.</p>';
+    document.body.append(form);
+    await sleep();
+    check(typeof form.matches !== "function" && hl(form).length === 1, "form control names cannot shadow the scanner's DOM methods");
+    const originalWords = fixtureStore.words;
+    await doAdd("Lexis glossary", "", undefined, "10_atom");
+    const newMark = hl(form)[0];
+    check(newMark.textContent === "Lexis glossary" && hl(document.querySelector("#outside"))[0] === stableMark,
+      "adding a longer word only rebuilds the runs where it crosses an old highlight");
+    await chrome.storage.local.set({ words: [...originalWords, { k: "lexis glossary", f: "10_atom", p: "10_atom/lexis glossary.md" }] });
+    check(hl(form)[0] === newMark && hl(document.querySelector("#outside"))[0] === stableMark,
+      "sync after adding a word leaves both old and new highlight nodes intact");
+    form.remove();
+    await chrome.storage.local.set({ words: originalWords });
+    const runtime = chrome.runtime;
+    try {
+      chrome.runtime = undefined;
+      await doAdd("disconnected entry", "");
+      check(document.querySelector(".lexis-web-toast.err")?.textContent.includes("请手动刷新当前网页"),
+        "a disconnected tab shows a page-refresh instruction instead of a bridge error");
+      check(await loadExtensionSheet("highlight.css").then(() => false, () => true),
+        "missing runtime turns the stylesheet failure into a handled rejection");
+    } finally { chrome.runtime = runtime; }
     const reading = fixturePanel.root.querySelector(".cue-text");
     const textarea = fixturePanel.root.querySelector("textarea");
     check(!hl(textarea).length && !hl(fixturePanel.root.querySelector('[contenteditable]')).length && !hl(fixturePanel.root.querySelector('#hidden')).length, "hidden text and editors untouched");
@@ -47,7 +89,7 @@
     nativeSelection.removeAllRanges();
     pillAdd.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await sleep();
-    check(fixtureRequests.find((request) => request.type === 'add')?.payload.title.endsWith('01:23'), "pill freezes source time at selection rather than later submission");
+    check(fixtureRequests.find((request) => request.type === 'add' && request.payload.word === 'screenword')?.payload.title.endsWith('01:23'), "pill freezes source time at selection rather than later submission");
     check(hl(screenText).length === 2, "adding a screen-caption word immediately highlights it");
     screenText.textContent = 'Lexis new screen caption.';
     await sleep();

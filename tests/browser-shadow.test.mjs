@@ -21,9 +21,20 @@ async function loadDom(native) {
 function boundary(node, startOffset = 0, endOffset = 5) {
   return { startContainer: node, startOffset, endContainer: node, endOffset };
 }
+const shadowRoot = () => ({ nodeType: 11, host: { nodeType: 1 } });
+
+test("a detached anchor's URL host is not treated as a shadow host", async () => {
+  const dom = await loadDom(null);
+  const link = { nodeType: 1, host: "www.example.test", matches: () => false, getRootNode: () => link };
+  const text = { nodeType: 3, parentElement: link };
+  assert.equal(dom.parentAcross(link), null);
+  assert.equal(dom.ignored(text), false);
+  const root = shadowRoot();
+  assert.equal(dom.parentAcross({ nodeType: 3, getRootNode: () => root }), root.host);
+});
 
 test("composed selection resolves real text instead of retargeted shadow hosts", async () => {
-  const root = { host: {} };
+  const root = shadowRoot();
   const node = { text: "novel text", getRootNode: () => root };
   let roots;
   const native = {
@@ -40,7 +51,7 @@ test("composed selection resolves real text instead of retargeted shadow hosts",
 });
 
 test("legacy browsers use native ranges or root-local selection without losing text", async () => {
-  const root = { host: {} };
+  const root = shadowRoot();
   const node = { text: "novel text", getRootNode: () => root };
   const native = { rangeCount: 1, isCollapsed: false, getRangeAt: () => boundary(node) };
   const dom = await loadDom(native);
@@ -52,7 +63,7 @@ test("legacy browsers use native ranges or root-local selection without losing t
 });
 
 test("cross-tree selection defers scanning endpoint trees instead of creating an invalid Range", async () => {
-  const roots = [{ host: {} }, { host: {} }];
+  const roots = [shadowRoot(), shadowRoot()];
   const nodes = roots.map((root) => ({ getRootNode: () => root }));
   const native = {
     rangeCount: 1, isCollapsed: false, toString: () => "cross tree text",

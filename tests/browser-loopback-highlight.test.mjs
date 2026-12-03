@@ -78,6 +78,33 @@ test("loopback highlighting keeps the exact text node that the page renderer own
   }
 });
 
+test("Bilibili uses the same non-mutating mode without matching unrelated domains", () => {
+  for (const href of ["https://www.bilibili.com/video/1", "https://bilibili.com/video/1"]) {
+    const f = fixture(href);
+    f.scan();
+    assert.equal(f.parent.child, f.text);
+    assert.equal(f.registry.get("lexis-loopback-term").size, 1);
+  }
+  const unrelated = fixture("https://notbilibili.com/");
+  unrelated.scan();
+  assert.equal(unrelated.replacements(), 1);
+});
+
+test("Gemini keeps renderer-owned text with or without native highlights", () => {
+  for (const native of [true, false]) {
+    const f = fixture("https://gemini.google.com/app", native);
+    f.scan();
+    assert.equal(f.parent.child, f.text);
+    assert.equal(f.replacements(), 0);
+    assert.equal(f.registry.get("lexis-loopback-term")?.size ?? 0, native ? 1 : 0);
+  }
+  for (const href of ["https://www.google.com/search", "https://gemini.google.com.example.test/"]) {
+    const f = fixture(href);
+    f.scan();
+    assert.equal(f.replacements(), 1);
+  }
+});
+
 test("loopback updates discard obsolete ranges after changing, hiding, or removing a node", () => {
   const f = fixture("http://127.0.0.1:5173/");
   f.scan();

@@ -78,7 +78,8 @@ function attachPopoverResize(box, anchor) {
 async function showPop(span) {
   const key = highlightKey(span);
   if (pop && pop.dataset.k === key && (!span.node || currentSpan === span)) { cancelHide(); return; }
-  const cardSheet = await popoverSheet();
+  const cardSheet = await popoverSheet().catch(() => null);
+  if (!cardSheet) return;
   if (hoverTarget !== span || !span.isConnected) return;
   removePop();
   if (document.hidden) return;
@@ -145,7 +146,8 @@ function renderDetail(box, data) {
   body.innerHTML = "";
   box.classList.toggle("has-corner-actions", !!(data && data.ok && !data.inline));
   if (!data || !data.ok) {
-    if (data?.error === "request-timeout") body.textContent = webT("cardTimeout");
+    if (data?.error === "disconnected") body.textContent = webT("refreshPage");
+    else if (data?.error === "request-timeout") body.textContent = webT("cardTimeout");
     else body.textContent = data?.offline ? webT("offline") : webT("notFound");
     return;
   }

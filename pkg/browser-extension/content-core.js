@@ -18,7 +18,6 @@ let knownKeyByCompact = null;
 let matchKeyByCompact = null;
 let regex = null;
 let scanTimer = null;
-let refreshOnResume = false;
 let selTimer = null;
 let lastSelectionFolder = "";
 let popoverSize = null;
@@ -42,10 +41,17 @@ function releaseMathResources() {
 }
 
 function popoverSheet() {
-  if (!popoverSheetPromise) popoverSheetPromise = fetch(chrome.runtime.getURL("popover.css"))
+  if (!popoverSheetPromise) popoverSheetPromise = loadExtensionSheet("popover.css").catch((error) => {
+    popoverSheetPromise = null;
+    throw error;
+  });
+  return popoverSheetPromise;
+}
+
+function loadExtensionSheet(name) {
+  return Promise.resolve().then(() => fetch(chrome.runtime.getURL(name)))
     .then((response) => response.text())
     .then((css) => { const sheet = new CSSStyleSheet(); sheet.replaceSync(css); return sheet; });
-  return popoverSheetPromise;
 }
 
 function installMathCss(root, css) {
@@ -184,7 +190,12 @@ async function doAdd(word, sentence, alias, folder, source = { url: location.hre
   if (folder) payload.folder = folder;
   let r;
   try { r = await chrome.runtime.sendMessage({ type: "add", payload }); }
-  catch (e) { r = null; }
+  catch {
+    // No response from the extension itself (e.g. a tab left open across a reload).
+    // If its worker reached the bridge but Obsidian was offline, it queues the add separately.
+    toast(webT("refreshPage"), false);
+    return null;
+  }
   if (r && r.ok) {
     if (r.queued) {
       toast(webT("queued", { count: r.pending }), true);
@@ -193,7 +204,7 @@ async function doAdd(word, sentence, alias, folder, source = { url: location.hre
       if (alias) detailCache.delete(alias.toLowerCase());
       toast(r.dup ? webT("duplicate") : r.created ? alias ? webT("aliasAdded", { alias, entry: r.word }) : webT("entryCreated", { entry: r.word }) : webT("sourceAdded", { entry: r.word }), true);
       if (r.created || alias) {
-        // 先在当前页重建一次，不等同步；旧短词高亮必须先解包并合并文本节点，新长词才能跨原高亮位置命中。
+        // Optimistically paint just the newly visible word; sync will reconcile metadata.
         const immediateKey = String(alias || r.word || word).toLowerCase();
         knownKeys.add(immediateKey);
         const responseFile = String(r.file || "");
@@ -207,8 +218,8 @@ async function doAdd(word, sentence, alias, folder, source = { url: location.hre
           if (!knownKeyByCompact.has(compact)) knownKeyByCompact.set(compact, immediateKey);
           if (!matchKeyByCompact.has(compact)) matchKeyByCompact.set(compact, immediateKey);
           regex = buildRe([...keySet].sort((a, b) => b.length - a.length));
+          if (cfg?.highlight) updateNewHighlights([immediateKey]);
         }
-        if (cfg && cfg.highlight) { unwrapAll(); scan(document.body); startObserver(); }
       }
       if (r.created || alias) { try { await chrome.runtime.sendMessage({ type: "sync" }); } catch (e) {} }
     }
@@ -345,5 +356,5 @@ function wrap(textNode) {
   }
   if (!found) return;
   if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
-  textNode.parentNode.replaceChild(frag, textNode);
+  Node.prototype.replaceChild.call(textNode.parentNode, frag, textNode);
 }

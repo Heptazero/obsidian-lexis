@@ -6,22 +6,37 @@ globalThis.LexisWebDom = (() => {
   const CODE_EDITOR_SELECTOR = ".monaco-editor,.CodeMirror,.cm-editor,.ace_editor";
   const OWN_UI = "lexis-web-popover,.lexis-web-pop,.lexis-web-selpill,.lexis-web-selbtn,.lexis-web-folderlist,.lexis-web-alias-results,.lexis-web-toast";
   const OPT_OUT = "[data-lexis-ignore]";
+  // A form can expose an input under a built-in property such as "matches".
+  const nodeProto = globalThis.Node?.prototype;
+  const elementProto = globalThis.Element?.prototype;
+  const parentOf = nodeProto && Object.getOwnPropertyDescriptor(nodeProto, "parentElement")?.get;
+  const typeOf = nodeProto && Object.getOwnPropertyDescriptor(nodeProto, "nodeType")?.get;
+  const childrenOf = elementProto && Object.getOwnPropertyDescriptor(elementProto, "children")?.get;
+  const editableOf = globalThis.HTMLElement && Object.getOwnPropertyDescriptor(HTMLElement.prototype, "isContentEditable")?.get;
+  const nodeType = (node) => node ? (typeOf ? typeOf.call(node) : node.nodeType) : null;
+  const matches = (element, selector) => elementProto ? elementProto.matches.call(element, selector) : element.matches(selector);
+  const blocked = [...SKIP_TAGS].map((tag) => tag.toLowerCase()).join(",") + "," + CODE_EDITOR_SELECTOR + "," + OWN_UI + "," + OPT_OUT + ",[hidden]";
+  function shadowHost(root) {
+    // A detached link can be its own root, but its .host is a URL string.
+    return root?.nodeType === 11 && root.host?.nodeType === 1 ? root.host : null;
+  }
   function parentAcross(node) {
-    return node.parentElement || node.getRootNode()?.host || null;
+    if (!node) return null;
+    return (parentOf ? parentOf.call(node) : node.parentElement)
+      || shadowHost(nodeProto ? nodeProto.getRootNode.call(node) : node.getRootNode?.());
   }
   function ignored(node, includeHighlights = false) {
-    let p = node?.nodeType === 1 ? node : node?.parentElement || node?.host;
+    let p = nodeType(node) === 1 ? node : parentAcross(node);
     while (p) {
       // aria-hidden controls accessibility, not visual visibility (e.g. duplicated captions).
-      if (SKIP_TAGS.has(p.tagName) || p.isContentEditable || p.hidden) return true;
-      if (p.matches(CODE_EDITOR_SELECTOR) || p.matches(OWN_UI + "," + OPT_OUT)) return true;
-      if (includeHighlights && p.classList.contains("lexis-web-hl")) return true;
+      if (matches(p, blocked) || (editableOf ? p instanceof HTMLElement && editableOf.call(p) : p.isContentEditable)) return true;
+      if (includeHighlights && matches(p, ".lexis-web-hl")) return true;
       p = parentAcross(p);
     }
     return false;
   }
   function eventHighlight(event) {
-    return event.composedPath().find((node) => node.classList?.contains("lexis-web-hl")) || null;
+    return event.composedPath().find((node) => node?.nodeType === 1 && matches(node, ".lexis-web-hl")) || null;
   }
   function activeElement() {
     let element = document.activeElement;
@@ -80,7 +95,8 @@ globalThis.LexisWebDom = (() => {
         walk(element);
       }
       function walk(parent) {
-        for (const element of parent.children || []) visit(element);
+        const children = childrenOf && nodeType(parent) === 1 ? childrenOf.call(parent) : parent.children;
+        for (const element of children || []) visit(element);
       }
       if (node.nodeType === 1) visit(node);
       else walk(node);
@@ -89,7 +105,10 @@ globalThis.LexisWebDom = (() => {
     function start() { observe(document); discover(document.body); }
     function stop() { for (const [root, observer] of observed) forget(root, observer); }
     function discoverEventRoots(event) {
-      for (const node of event.composedPath()) if (node.host && !observed.has(node)) discover(node.host);
+      for (const node of event.composedPath()) {
+        const host = shadowHost(node);
+        if (host && !observed.has(node)) discover(host);
+      }
     }
     function queryAll(selector) { return roots().flatMap((root) => [...root.querySelectorAll(selector)]); }
     return { roots, discover, discoverEventRoots, start, stop, queryAll };
@@ -106,7 +125,7 @@ globalThis.LexisWebDom = (() => {
     }
     if (!native?.rangeCount) return native;
     let boundaries;
-    if (native.getComposedRanges) boundaries = native.getComposedRanges({ shadowRoots: roots.filter((root) => root.host) });
+    if (native.getComposedRanges) boundaries = native.getComposedRanges({ shadowRoots: roots.filter(shadowHost) });
     else boundaries = Array.from({ length: native.rangeCount }, (_, index) => native.getRangeAt(index));
     if (!boundaries.length) return native;
     const ranges = boundaries.map((boundary) => {
@@ -130,5 +149,5 @@ globalThis.LexisWebDom = (() => {
       toString: () => ranges.every(Boolean) ? ranges.map((range) => range.toString()).join("") : native.toString(),
     };
   }
-  return { ignored, parentAcross, eventHighlight, activeElement, createScope, selection };
+  return { ignored, parentAcross, shadowHost, eventHighlight, activeElement, createScope, selection };
 })();
