@@ -53,6 +53,7 @@ function onSelect() {
   if (excludedKeys && excludedKeys.has(selectedKey)) {
     hideSelBtn();
     selBtn = document.createElement("button");
+    selBtn.type = "button";
     selBtn.lang = LexisWebI18n.language();
     selBtn.className = "lexis-web-selbtn";
     selBtn.textContent = webT("unexclude");
@@ -91,11 +92,14 @@ function onSelect() {
   pill.className = "lexis-web-selpill";
 
   const addBtn = document.createElement("button");
+  addBtn.type = "button";
   addBtn.className = "lexis-web-selbtn-pill";
   addBtn.textContent = "＋";
   addBtn.title = webT("selectionAdd");
   addBtn.addEventListener("mousedown", (e) => e.preventDefault());
-  addBtn.addEventListener("click", async () => {
+  addBtn.addEventListener("click", async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
     addBtn.disabled = true; addBtn.textContent = "…";
     await doAdd(text, sentence, undefined, selFolder, source);
     hideSelBtn();
@@ -106,6 +110,7 @@ function onSelect() {
   let folderBtn = null;
   if (dicts.length > 1) {
     folderBtn = document.createElement("button");
+    folderBtn.type = "button";
     folderBtn.className = "lexis-web-selbtn-pill lexis-web-selfolder";
     folderBtn.textContent = fname(selFolder);
     folderBtn.title = webT("selectionFolder");
@@ -143,6 +148,7 @@ function onSelect() {
   }
 
   const aliasBtn = document.createElement("button");
+  aliasBtn.type = "button";
   aliasBtn.className = "lexis-web-selbtn-pill lexis-web-selalias";
   aliasBtn.textContent = "🔗";
   aliasBtn.title = webT("selectionAlias");
@@ -314,10 +320,13 @@ function handleSelectionChange() {
   const selection = pageSelection();
   const selectionInsidePopover = !!(pop && selection?.anchorNode && pop.contains(selection.anchorNode));
   if (hasExpandedSelection(selection) && !selectionInsidePopover) removePop();
-  else if (selectionDeferredRoots.size) {
-    for (const root of selectionDeferredRoots) if (root.isConnected) pendingRoots.add(root);
-    selectionDeferredRoots.clear();
-    scheduleScan();
+  else {
+    flushDeferredHighlightRuns();
+    if (selectionDeferredRoots.size) {
+      for (const root of selectionDeferredRoots) if (root.isConnected) pendingRoots.add(root);
+      selectionDeferredRoots.clear();
+      scheduleScan();
+    }
   }
   scheduleSel();
 }
@@ -368,12 +377,14 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
   (async () => {
     const oldCfg = cfg ? Object.assign({}, cfg) : null;
+    const previousKeys = keySet || new Set();
+    const previousMeta = keyMeta;
     if (changes.words || changes.styleConfig || changes.cfg) detailCache.clear();
     if (changes.cfg) {
       cfg = Object.assign({}, DEFAULT_CFG, changes.cfg.newValue || {});
       applyTheme();
-      if (!cfg.highlight) {
-        if (document.hidden) refreshOnResume = true; else unwrapAll();
+      if (!cfg.highlight && oldCfg?.highlight) {
+        clearDisabledHighlights();
         removePop();
       }
     }
@@ -404,11 +415,15 @@ chrome.storage.onChanged.addListener((changes, area) => {
       || oldCfg.color !== cfg.color || oldCfg.style !== cfg.style || oldCfg.opacity !== cfg.opacity);
     if (oldCfg && oldCfg.showMemoryCurve !== cfg.showMemoryCurve) removePop();
     if (cfg && cfg.highlight) {
-      if (changes.words || changes.styleConfig || changes.siteDictionaryVisibility || styleChanged || (changes.cfg && changes.cfg.newValue && changes.cfg.newValue.highlight && !(changes.cfg.oldValue || {}).highlight)) {
-        if (document.hidden) { refreshOnResume = true; return; }
-        unwrapAll();
-        scan(document.body);
-        startObserver();
+      if (!oldCfg?.highlight) {
+        if (document.hidden) return;
+        scan(document.body); startObserver();
+      } else if (changes.words || changes.styleConfig || changes.siteDictionaryVisibility || styleChanged) {
+        const removed = new Set([...previousKeys].filter((key) => !keySet.has(key) ||
+          (loopbackHighlight && previousMeta?.get(key)?.visible !== false && keyMeta.get(key)?.visible === false)));
+        const changed = [...keySet].filter((key) => !previousKeys.has(key) ||
+          (loopbackHighlight && previousMeta?.get(key)?.visible === false && keyMeta.get(key)?.visible !== false));
+        reconcileHighlights(removed, changed);
       }
     }
   })();

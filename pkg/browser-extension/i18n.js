@@ -66,6 +66,7 @@ globalThis.LexisWebI18n = (() => {
     localPermission: ["需要允许访问本地地址。", "Allow access to the local address."],
     addTimeout: ["请求超时，请检查笔记是否已创建。", "Request timed out. Check whether the note was created."],
     addFailed: ["添加失败，请检查 Obsidian 和桥接连接。", "Could not add the entry. Check Obsidian and the bridge."],
+    refreshPage: ["此网页与 Lexis 扩展已断开。请手动刷新当前网页后再试。", "This page lost its connection to Lexis. Refresh this page and try again."],
     addedToObsidian: ["已添加到 Obsidian。", "Added to Obsidian."],
     unexclude: ["取消排除", "Restore highlighting"],
     unexcludeHint: ["去掉排除标签,恢复高亮", "Remove exclusion tags to restore highlighting"],
