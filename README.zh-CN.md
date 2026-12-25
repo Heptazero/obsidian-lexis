@@ -2,6 +2,12 @@
 
 [English](./README.md)
 
+[![Obsidian Downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2Fmaster%2Fcommunity-plugin-stats.json&query=%24%5B%27lexis%27%5D.downloads&label=Obsidian%20%E4%B8%8B%E8%BD%BD&color=7c5cff&style=flat-square)](https://obsidian.md/plugins?id=lexis)
+[![Latest Release](https://img.shields.io/github/v/release/Heptazero/obsidian-lexis?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&style=flat-square&color=5b3fd9)](https://github.com/Heptazero/obsidian-lexis/releases/latest)
+[![License](https://img.shields.io/github/license/Heptazero/obsidian-lexis?style=flat-square)](./LICENSE)
+
+![Lexis 演示 — 在网页、论文与书籍中自动高亮术语并实时联动 Obsidian 笔记库](./docs/media/lexis-demo.gif)
+
 **Lexis 把普通 Markdown 原子笔记变成阅读时随处可见的个人词典。** 笔记标题和别名就是词条。以后再次遇到这个术语时，Lexis 会自动高亮；悬浮直接查看原子笔记，点击则可以回到原笔记阅读完整内容。
 
 主要工作流很简单：为一个概念、人物、方法或名称写一次原子笔记，以后在任何阅读内容中重新认出它。Markdown、PDF、兼容的 EPUB 阅读器、浏览器和 Zotero 都可以继续使用同一套笔记。
@@ -53,6 +59,8 @@ Obsidian 库就是数据库，不需要账号、云服务或专有词典格式�
 ### 把原子笔记直接作为词条
 
 让 Lexis 读取一个或多个文件夹、标签、单个文件或目录笔记双链。每篇原子笔记的标题就是词条，frontmatter 别名是额外的匹配名称，正文仍是解释。这是默认工作流：遇到术语、查看原子笔记，需要更多上下文时再打开它。
+
+词条名或别名冲突时，设置列表中靠上的词典优先。同一词典内，词条名优先于别名；仍有重名时，按文件路径和词条位置稳定选择。拖动词典即可调整优先级，不会删除其他词条。
 
 ### 在一篇文件中保存多个轻量词条
 
@@ -121,6 +129,8 @@ Lexis 不启用复习也能作为完整的阅读词典。如果少数词条值�
 
 开发者模式加载的 Chrome 扩展不会自动更新。新版本发布后，用新文件夹替换旧文件夹。
 
+**Mac Safari 预览版：**运行 `sh pkg/browser-extension/scripts/build.sh` 后，在 Safari 26+ 的“添加临时扩展”中选择 `pkg/browser-extension/dist/safari/` 或 `dist/lexis-web-safari-<版本>.zip`。临时加载无需 Xcode 或开发者年费，详见 [Safari 安装说明](pkg/browser-extension/INSTALL-SAFARI.md)。这是待真实 Safari 验收的本地预览版，不是签名应用或 iPhone/iPad 安装包。
+
 ### Zotero 插件
 
 1. [下载 Lexis for Zotero 0.2.2（`lexis-zotero-0.2.2.xpi`）](https://github.com/Heptazero/obsidian-lexis/releases/download/zotero-v0.2.2/lexis-zotero-0.2.2.xpi)。
@@ -140,7 +150,7 @@ Lexis 不启用复习也能作为完整的阅读词典。如果少数词条值�
 
 ### 数据存在哪里
 
-词条和整篇笔记的 FSRS 属性仍在库内 Markdown 中。相遇、复习状态、计划与历史统一保存在“设置 → Lexis → 数据存储 → **数据文件夹**”指定的非隐藏目录，默认 `Lexis-data`；已有可见的相遇目录会沿用。输入路径后点勾才迁移，点还原撤销草稿。旧用户的历史先完整迁移，确认保留天数后才启用自动清理（建议 90 天），不重置当前排程。隐藏的 `.obsidian/plugins/lexis/data.json` 只留配置，不保存学习记录。浏览器设置与临时词库缓存仍在扩展本地存储中。[新数据格式](docs/learning-storage.md)需要各设备统一更新，并同步配置与可见数据文件夹，不要混用旧版继续复习。
+词条和整篇笔记的 FSRS 属性仍在库内 Markdown 中。相遇、复习状态、计划与近期日志统一保存在“设置 → Lexis → 数据存储 → **数据文件夹**”指定的非隐藏目录，默认 `Lexis-data`；已有可见的相遇目录会沿用。输入路径后点勾才迁移，点还原撤销草稿。详细历史默认保留 90 天，可以调整；清理不重置当前排程。隐藏的 `.obsidian/plugins/lexis/data.json` 只留配置，不保存学习记录。浏览器设置与临时词库缓存仍在扩展本地存储中。[新数据格式](docs/learning-storage.md)需要各设备统一更新，并同步配置与可见数据文件夹，不要混用旧版继续复习。
 
 ## 笔记代码块
 
