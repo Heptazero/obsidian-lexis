@@ -8,6 +8,12 @@
 
 ![Lexis demo — highlight terms across articles, papers, and books, linked to your Obsidian vault](./docs/media/lexis-demo.gif)
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/stats/downloads-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="./docs/stats/downloads-light.svg">
+  <img alt="Lexis Obsidian Community Downloads Trend" src="./docs/stats/downloads-light.svg" width="100%">
+</picture>
+
 **Lexis turns ordinary Markdown atomic notes into a personal glossary that appears where you read.** A note title and its aliases become terms. When one of those terms appears again, Lexis highlights it automatically, shows the original note on hover, and can open that note for the full context.
 
 The main workflow is simple: write an atomic note for a concept, person, method, or name once; recognize it everywhere afterwards. This works in Markdown, PDF, supported EPUB readers, browser pages, and Zotero. Your notes remain the source of truth.
@@ -92,7 +98,6 @@ Lexis highlights known entries and shows their notes on hover in:
 Selected text can be added to a dictionary, saved as an occurrence, or attached as an alias. Obsidian remains the source of truth; the browser and Zotero companions communicate with it over an authenticated loopback-only bridge.
 
 Each Obsidian dictionary has its own highlight switch. Lexis Web keeps a separate visibility profile for each website: open the extension popup to show or hide dictionaries on the current site. Browser choices do not overwrite Obsidian settings, and the current page updates immediately.
-<img width="727" height="465" alt="image" src="https://github.com/user-attachments/assets/d274dd14-7bd7-4003-9da6-3a7f8db02b06" />
 
 ### Optional: review selected entries
 
