@@ -12,9 +12,9 @@ var __export = (target, all) => {
 };
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
-    for (let key of __getOwnPropNames(from))
-      if (!__hasOwnProp.call(to, key) && key !== except)
-        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    for (let key2 of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key2) && key2 !== except)
+        __defProp(to, key2, { get: () => from[key2], enumerable: !(desc = __getOwnPropDesc(from, key2)) || desc.enumerable });
   }
   return to;
 };
@@ -35,7 +35,7 @@ __export(main_exports, {
 });
 module.exports = __toCommonJS(main_exports);
 var obsidian8 = __toESM(require("obsidian"));
-var import_obsidian48 = require("obsidian");
+var import_obsidian51 = require("obsidian");
 
 // src/constants.ts
 var LEXIS_REVIEW_VIEW = "lexis-review-view";
@@ -67,9 +67,9 @@ function splitInlineAliases(value, delimiter) {
   parts.push(current.trim());
   const seen = /* @__PURE__ */ new Set();
   return parts.filter((part) => {
-    const key = part.toLowerCase();
-    if (!part || seen.has(key)) return false;
-    seen.add(key);
+    const key2 = part.toLowerCase();
+    if (!part || seen.has(key2)) return false;
+    seen.add(key2);
     return true;
   });
 }
@@ -211,6 +211,7 @@ var DEFAULT_SETTINGS = {
   reviewCatalogInitialized: false,
   reviewPriorities: {},
   syntaxCardStates: {},
+  noteCardStates: {},
   suspendedReviewItems: {},
   showReviewMetadata: false,
   flashcardInlineTemplate: "{{question}}::{{answer}}",
@@ -467,21 +468,21 @@ var import_obsidian5 = require("obsidian");
 // src/review-log-data.ts
 function migrateReviewEvents(history) {
   const events = [];
-  for (const [key, entries] of Object.entries(history)) {
+  for (const [key2, entries] of Object.entries(history)) {
     if (!Array.isArray(entries)) continue;
-    const syntax = key.startsWith("syntax:");
+    const syntax = key2.startsWith("syntax:");
     entries.forEach((entry, index) => {
       if (!entry || typeof entry !== "object") return;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(entry.date) || !Number.isFinite(entry.grade)) return;
       events.push({
-        id: `legacy:${key}:${index}`,
+        id: `legacy:${key2}:${index}`,
         date: entry.date,
         timestamp: `${entry.date}T00:00:00`,
         precision: "day",
         type: syntax ? "syntax" : "note",
-        filePath: syntax ? "" : key,
-        label: syntax ? "" : key.split("/").pop()?.replace(/\.md$/i, "") || key,
-        memberKeys: [key],
+        filePath: syntax ? "" : key2,
+        label: syntax ? "" : key2.split("/").pop()?.replace(/\.md$/i, "") || key2,
+        memberKeys: [key2],
         grade: entry.grade,
         retention: entry.retention
       });
@@ -506,9 +507,9 @@ function firstAttemptSuccess(events) {
   const seen = /* @__PURE__ */ new Set();
   let correct = 0;
   for (const event of events) {
-    const key = `${event.date}:${event.memberKeys.join("|")}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const key2 = `${event.date}:${event.memberKeys.join("|")}`;
+    if (seen.has(key2)) continue;
+    seen.add(key2);
     if (event.grade > 1) correct++;
   }
   return { correct, total: seen.size };
@@ -562,31 +563,31 @@ var chooseClozeRevealMode = (item, mode) => {
 function latestReviewGrades(events, date) {
   const grades = /* @__PURE__ */ new Map();
   const ordered = events.filter((event) => event.date === date).sort((left, right) => left.timestamp.localeCompare(right.timestamp));
-  for (const event of ordered) for (const key of event.memberKeys) grades.set(key, event.grade);
+  for (const event of ordered) for (const key2 of event.memberKeys) grades.set(key2, event.grade);
   return grades;
 }
 function progressForKeys(keys, grades) {
   const unique = new Set(keys);
   let completed = 0, retry = 0;
-  for (const key of unique) {
-    const grade = grades.get(key);
+  for (const key2 of unique) {
+    const grade = grades.get(key2);
     if (grade && grade > 1) completed++;
     else if (grade === 1) retry++;
   }
   return { completed, retry, remaining: unique.size - completed - retry, total: unique.size };
 }
 function sessionReviewProgress(queue, pos, events, date, suspended = {}, practiceGrades) {
-  const active = (key) => !suspended[key.startsWith("syntax:") ? key : `note:${key}`];
+  const active = (key2) => !suspended[key2.startsWith("syntax:") ? key2 : `note:${key2}`];
   const all = new Set(queue.flatMap(reviewItemKeys).filter(active));
   const pending = new Set(queue.slice(pos).flatMap(reviewItemKeys).filter(active));
   const grades = practiceGrades ?? latestReviewGrades(events, date);
   let retry = 0;
-  for (const key of pending) if (grades.get(key) === 1) retry++;
+  for (const key2 of pending) if (grades.get(key2) === 1) retry++;
   return { total: all.size, completed: all.size - pending.size, retry, remaining: pending.size - retry };
 }
 function completedOnDate(events, date, allowed) {
   const grades = latestReviewGrades(events, date);
-  return [...grades].filter(([key, grade]) => grade > 1 && (!allowed || allowed.has(key))).length;
+  return [...grades].filter(([key2, grade]) => grade > 1 && (!allowed || allowed.has(key2))).length;
 }
 
 // src/review-batch.ts
@@ -605,47 +606,51 @@ function practiceCounts(settings, planId, date) {
 var ReviewBatch = class {
   constructor(pool, options, counts = {}) {
     this.grades = {};
+    this.deferred = /* @__PURE__ */ new Set();
     this.round = 1;
     const target = options.targetKeys ? new Set(options.targetKeys) : null;
     const eligible = target ? pool.map((item) => restrictReviewItem(item, target)).filter((item) => !!item) : pool;
     const size = options.dailyCardLimit == null ? options.batchSize : Math.min(options.dailyCardLimit, options.batchSize ?? Infinity);
     this.items = takeReviewBatch(eligible, size).selected;
     const selected = new Set(this.items.flatMap(reviewItemKeys));
-    this.remaining = pool.map((item) => restrictReviewItem(item, new Set(reviewItemKeys(item).filter((key) => !selected.has(key))))).filter((item) => !!item);
+    this.remaining = pool.map((item) => restrictReviewItem(item, new Set(reviewItemKeys(item).filter((key2) => !selected.has(key2))))).filter((item) => !!item);
     this.counts = { ...counts };
     this.rounds = reviewRounds(options);
-    const minimum = Math.min(...this.items.flatMap(reviewItemKeys).map((key) => this.counts[key] || 0));
+    const minimum = Math.min(...this.items.flatMap(reviewItemKeys).map((key2) => this.counts[key2] || 0));
     if (Number.isFinite(minimum)) this.round = Math.min(this.rounds, minimum + 1);
   }
   queue(suspended = {}) {
-    const allowed = new Set(this.items.flatMap(reviewItemKeys).filter((key) => (this.counts[key] || 0) < this.rounds && !suspended[key.startsWith("syntax:") ? key : `note:${key}`]));
+    const allowed = new Set(this.items.flatMap(reviewItemKeys).filter((key2) => !this.deferred.has(key2) && (this.counts[key2] || 0) < this.rounds && !suspended[key2.startsWith("syntax:") ? key2 : `note:${key2}`]));
     return this.items.map((item) => restrictReviewItem(item, allowed)).filter((item) => !!item);
+  }
+  deferWithoutGrading(item) {
+    for (const key2 of reviewItemKeys(item)) this.deferred.add(key2);
   }
   nextRound(suspended = {}) {
     const next = this.queue(suspended);
     if (next.length) {
       this.round++;
-      for (const key of Object.keys(this.grades)) delete this.grades[key];
+      for (const key2 of Object.keys(this.grades)) delete this.grades[key2];
     }
     return next;
   }
   async grade(item, grade, host, options, date) {
     const keys = reviewItemKeys(item), previous = options.planId ? host.settings.reviewPracticeProgress?.[options.planId] : void 0;
-    const select = (values) => Object.fromEntries(keys.map((key) => [key, values[key] || 0]));
+    const select = (values) => Object.fromEntries(keys.map((key2) => [key2, values[key2] || 0]));
     const snapshot = {
       counts: select(this.counts),
       grades: select(this.grades),
       replaceStore: previous?.date !== date,
       stored: previous ? { date: previous.date, counts: previous.date === date ? select(previous.counts) : { ...previous.counts } } : void 0
     };
-    for (const key of keys) {
-      this.grades[key] = grade;
-      if (grade > 1) this.counts[key] = (this.counts[key] || 0) + 1;
+    for (const key2 of keys) {
+      this.grades[key2] = grade;
+      if (grade > 1) this.counts[key2] = (this.counts[key2] || 0) + 1;
     }
     if (options.planId && grade > 1) {
       const store = host.settings.reviewPracticeProgress ||= {};
       const counts = { ...practiceCounts(host.settings, options.planId, date) };
-      for (const key of reviewItemKeys(item)) counts[key] = (counts[key] || 0) + 1;
+      for (const key2 of reviewItemKeys(item)) counts[key2] = (counts[key2] || 0) + 1;
       store[options.planId] = { date, counts };
       try {
         await host.saveSettings();
@@ -660,13 +665,13 @@ var ReviewBatch = class {
     return snapshot;
   }
   restore(snapshot) {
-    for (const [key, count] of Object.entries(snapshot.counts)) {
-      if (count) this.counts[key] = count;
-      else delete this.counts[key];
+    for (const [key2, count] of Object.entries(snapshot.counts)) {
+      if (count) this.counts[key2] = count;
+      else delete this.counts[key2];
     }
-    for (const [key, grade] of Object.entries(snapshot.grades)) {
-      if (grade) this.grades[key] = grade;
-      else delete this.grades[key];
+    for (const [key2, grade] of Object.entries(snapshot.grades)) {
+      if (grade) this.grades[key2] = grade;
+      else delete this.grades[key2];
     }
   }
 };
@@ -680,9 +685,9 @@ function restorePracticeStore(store, id, snapshot) {
     return;
   }
   const counts = { ...store[id]?.counts };
-  for (const [key, count] of Object.entries(snapshot.stored.counts)) {
-    if (count) counts[key] = count;
-    else delete counts[key];
+  for (const [key2, count] of Object.entries(snapshot.stored.counts)) {
+    if (count) counts[key2] = count;
+    else delete counts[key2];
   }
   store[id] = { date: snapshot.stored.date, counts };
 }
@@ -695,7 +700,7 @@ function renamePracticeKey(settings, before, after) {
     changed = true;
   }
   for (const target of Object.values(settings.reviewDailyTargets || {})) if (target.keys.includes(before)) {
-    target.keys = [...new Set(target.keys.map((key) => key === before ? after : key))];
+    target.keys = [...new Set(target.keys.map((key2) => key2 === before ? after : key2))];
     changed = true;
   }
   return changed;
@@ -742,7 +747,7 @@ function renameReviewPlanPaths(plans, before, after) {
     return newPath + value.slice(oldPath.length);
   };
   for (const plan of plans) {
-    for (const key of ["file", "folder", "linkSource"]) if (plan[key]) plan[key] = rename(plan[key]);
+    for (const key2 of ["file", "folder", "linkSource"]) if (plan[key2]) plan[key2] = rename(plan[key2]);
     for (const source of plan.sources || []) if (source.scope !== "tag") source.value = rename(source.value);
   }
   return changed;
@@ -770,7 +775,7 @@ function inventory(items) {
   const result = /* @__PURE__ */ new Map();
   for (const item of items) {
     if (item.syntax?.members?.length) for (const member of item.syntax.members) result.set(`syntax:${member.id}`, member.card);
-    else for (const key of reviewItemKeys(item)) result.set(key, item.card);
+    else for (const key2 of reviewItemKeys(item)) result.set(key2, item.card);
   }
   return result;
 }
@@ -778,12 +783,12 @@ function createDailyTarget(items, settings, date, options = {}) {
   const grades = latestReviewGrades(settings.reviewEvents, date);
   const entries = [...inventory(items)];
   if (options.mode === "cram") {
-    const keys2 = entries.map(([key]) => key).slice(0, options.batchSize ?? entries.length);
+    const keys2 = entries.map(([key2]) => key2).slice(0, options.batchSize ?? entries.length);
     return { date, keys: keys2, goal: keys2.length * reviewRounds(options), minimum: 0 };
   }
-  const completed = entries.filter(([key]) => (grades.get(key) || 0) > 1).map(([key]) => key);
-  const due = entries.filter(([key, card]) => isDue(card, date) || grades.get(key) === 1).map(([key]) => key);
-  const fresh = entries.filter(([key, card]) => isFresh(card) && !grades.has(key)).map(([key]) => key).slice(0, Math.max(0, settings.newPerDay));
+  const completed = entries.filter(([key2]) => (grades.get(key2) || 0) > 1).map(([key2]) => key2);
+  const due = entries.filter(([key2, card]) => isDue(card, date) || grades.get(key2) === 1).map(([key2]) => key2);
+  const fresh = entries.filter(([key2, card]) => isFresh(card) && !grades.has(key2)).map(([key2]) => key2).slice(0, Math.max(0, settings.newPerDay));
   const keys = [.../* @__PURE__ */ new Set([...completed, ...due, ...fresh])];
   const goal = Math.min(keys.length, Math.max(0, options.batchSize ?? settings.reviewDailyGoal));
   return { date, keys, goal, minimum: Math.min(goal, Math.max(0, settings.reviewMinimumGoal)) };
@@ -791,10 +796,10 @@ function createDailyTarget(items, settings, date, options = {}) {
 function dashboardSummary(items, settings, target, options) {
   const grades = latestReviewGrades(settings.reviewEvents, target.date);
   const entries = inventory(items);
-  const keys = target.keys.filter((key) => entries.has(key));
+  const keys = target.keys.filter((key2) => entries.has(key2));
   if (options.mode === "cram") {
     const counts = practiceCounts(settings, options.planId, target.date), rounds = reviewRounds(options);
-    const completed = keys.reduce((sum, key) => sum + Math.min(rounds, counts[key] || 0), 0), goal2 = keys.length * rounds;
+    const completed = keys.reduce((sum, key2) => sum + Math.min(rounds, counts[key2] || 0), 0), goal2 = keys.length * rounds;
     return {
       date: target.date,
       goal: goal2,
@@ -810,7 +815,7 @@ function dashboardSummary(items, settings, target, options) {
   }
   const progress = progressForKeys(entries.keys(), grades);
   const goal = Math.min(target.goal, keys.length);
-  const uncompleted = [...entries].filter(([key]) => (grades.get(key) || 0) <= 1);
+  const uncompleted = [...entries].filter(([key2]) => (grades.get(key2) || 0) <= 1);
   return {
     date: target.date,
     goal,
@@ -991,7 +996,7 @@ function mountDictionaryPicker(parent, app, dictionaries, initial, changed, t) {
 
 // src/review-setup-controls.ts
 function mountReviewSetup(parent, app, host, options, changed, lockedFile, plan = false) {
-  const root = parent.createDiv({ cls: "lexis-review-setup" }), t = (key) => host.t(key);
+  const root = parent.createDiv({ cls: "lexis-review-setup" }), t = (key2) => host.t(key2);
   const Suggest = createPathSuggest(obsidian);
   let cleanup;
   const clearBatch = () => {
@@ -1123,7 +1128,7 @@ var ReviewPlanEditor = class extends import_obsidian4.Modal {
     const root = this.contentEl;
     root.empty();
     root.addClass("lexis-plan-editor");
-    const t = (key) => this.plugin.t(key);
+    const t = (key2) => this.plugin.t(key2);
     new import_obsidian4.Setting(root).setName(t("dashboard.planName")).addText((input) => input.setValue(this.plan.name).onChange((value) => {
       this.plan.name = value;
     }));
@@ -1137,6 +1142,12 @@ var ReviewPlanEditor = class extends import_obsidian4.Modal {
         this.plan.deadline = value || void 0;
       });
     });
+    new import_obsidian4.Setting(root).setName(t("setup.focusUntil")).setDesc(t("setup.focusUntilHint")).addText((input) => {
+      input.inputEl.type = "date";
+      input.setValue(this.plan.focusUntil || "").onChange((value) => {
+        this.plan.focusUntil = value || void 0;
+      });
+    });
     const directory = this.plugin.settings.dataFolder || DEFAULT_DATA_FOLDER;
     root.createDiv({ cls: "lexis-dim", text: this.plugin.t("setup.storage", { path: `${directory}/reviews` }) });
     new import_obsidian4.Setting(root).addButton((button) => {
@@ -1148,9 +1159,9 @@ var ReviewPlanEditor = class extends import_obsidian4.Modal {
         }
         const index = this.plugin.settings.reviewPlans.findIndex((plan) => plan.id === this.plan.id);
         const previous = this.plugin.settings.reviewPlans[index];
-        const targets2 = { ...this.plugin.settings.reviewDailyTargets };
-        const { id, name, content, mode, batchSize, rounds, deadline, sortBy, sortDirection } = this.plan;
-        const saved = { id, name: name.trim() || this.plan.file || this.plan.folder || this.plan.tag || this.plan.linkSource || t("home.scopeAllDictionaries"), content, mode, batchSize, rounds, deadline, sortBy, sortDirection, ...reviewRange(this.plan) };
+        const targets = { ...this.plugin.settings.reviewDailyTargets };
+        const { id, name, content, mode, batchSize, rounds, deadline, focusUntil, sortBy, sortDirection } = this.plan;
+        const saved = { id, name: name.trim() || this.plan.file || this.plan.folder || this.plan.tag || this.plan.linkSource || t("home.scopeAllDictionaries"), content, mode, batchSize, rounds, deadline, focusUntil, sortBy, sortDirection, ...reviewRange(this.plan) };
         const changed = planSelectionChanged(previous, saved);
         if (index < 0) this.plugin.settings.reviewPlans.push(saved);
         else this.plugin.settings.reviewPlans[index] = saved;
@@ -1165,7 +1176,7 @@ var ReviewPlanEditor = class extends import_obsidian4.Modal {
         } catch {
           if (previous) this.plugin.settings.reviewPlans[index] = previous;
           else this.plugin.settings.reviewPlans.pop();
-          this.plugin.settings.reviewDailyTargets = targets2;
+          this.plugin.settings.reviewDailyTargets = targets;
           new import_obsidian4.Notice(t("common.failed"));
         }
       });
@@ -1178,7 +1189,7 @@ var ReviewPlanEditor = class extends import_obsidian4.Modal {
 };
 
 // src/review-dashboard-view.ts
-var tFor = (plugin) => (key, vars) => plugin.t(key, vars);
+var tFor = (plugin) => (key2, vars) => plugin.t(key2, vars);
 function renderGoal(parent, value, goal, label) {
   const root = parent.createDiv({ cls: "lexis-dashboard-goal" });
   const caption = root.createDiv({ cls: "lexis-dashboard-goal-caption" });
@@ -1385,7 +1396,7 @@ function mountReviewDashboard(parent, plugin, component, options = {}) {
 var import_obsidian6 = require("obsidian");
 function renderCollectionReview(parent, app, host, component) {
   const options = { dictionaryIds: null, content: "syntax", mode: "cram", batchSize: null, rounds: 1 };
-  const t = (key) => host.t(key);
+  const t = (key2) => host.t(key2);
   let start;
   component.register(mountReviewSetup(parent, app, host, options, () => {
     start?.setDisabled(!validReviewOptions(options));
@@ -1434,9 +1445,9 @@ function termAliases(value, existing, term) {
   for (const item of [...all, ...value.split(separator)]) {
     if (typeof item !== "string" && typeof item !== "number") continue;
     const alias = String(item).trim();
-    const key = alias.normalize("NFKC").toLowerCase();
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
+    const key2 = alias.normalize("NFKC").toLowerCase();
+    if (!key2 || seen.has(key2)) continue;
+    seen.add(key2);
     aliases.push(alias);
   }
   return aliases;
@@ -1462,10 +1473,10 @@ var ManualTermModal = class extends import_obsidian7.Modal {
     this.sourceUrl = sourceUrl;
   }
   onOpen() {
-    const t = (key) => this.host.t(key);
+    const t = (key2) => this.host.t(key2);
     this.setTitle(t("manualTerm.add"));
     const form = this.contentEl.createEl("form", { cls: "lexis-manual-term-form" });
-    const field = (key) => form.createEl("label", { text: t(key), cls: "lexis-manual-term-field" });
+    const field = (key2) => form.createEl("label", { text: t(key2), cls: "lexis-manual-term-field" });
     const term = field("manualTerm.name").createEl("input", { type: "text", attr: { required: "true" } });
     const aliases = field("manualTerm.aliases").createEl("input", { type: "text", attr: { placeholder: t("manualTerm.aliasPlaceholder") } });
     const definition = field("manualTerm.definition").createEl("textarea", { attr: { rows: "3" } });
@@ -2064,6 +2075,33 @@ var readerMessages = {
   "settings.annotationHeadingExample": { zh: "#### \u6279\u6CE8", en: "#### Notes" }
 };
 
+// src/review-flow-i18n.ts
+var reviewFlowMessages = {
+  "review.peek": { zh: "\u770B\u539F\u7B14\u8BB0", en: "Peek at source note" },
+  "review.peekWhole": { zh: "\u6574\u7BC7\u7B14\u8BB0", en: "Whole note" },
+  "review.peekNearby": { zh: "\u9898\u76EE\u9644\u8FD1", en: "Around the question" },
+  "review.peekFailed": { zh: "\u65E0\u6CD5\u52A0\u8F7D\u539F\u7B14\u8BB0\uFF0C\u8BF7\u6253\u5F00\u539F\u6587\u67E5\u770B\u3002", en: "Could not load the source note. Open it to read it." },
+  "review.peekAssisted": { zh: "\u5DF2\u67E5\u770B\u539F\u6587\uFF1B\u8FD9\u6B21\u4E0D\u8BA1\u4F5C\u72EC\u7ACB\u56DE\u5FC6\u3002", en: "You viewed the source. This attempt won\u2019t count as unaided recall." },
+  "review.peekSkip": { zh: "\u8DF3\u8FC7\uFF0C\u4E0D\u8BC4\u5206", en: "Skip without grading" },
+  "review.rewriteHint": { zh: "\u8FD9\u5F20\u5361\u6700\u8FD1\u5728\u591A\u4E2A\u4E0D\u540C\u65E5\u671F\u7B54\u9519\uFF0C\u53EF\u4EE5\u56DE\u539F\u6587\u68C0\u67E5\u6216\u62C6\u9898\u3002", en: "You missed this card on several days. Consider checking or splitting the question." },
+  "review.rewriteOpen": { zh: "\u53BB\u539F\u6587\u4FEE\u6539", en: "Edit source note" },
+  "review.rewriteContinue": { zh: "\u7EE7\u7EED\u590D\u4E60", en: "Keep reviewing" },
+  "review.revise": { zh: "\u4FEE\u6539\u8FD9\u5F20\u5361", en: "Revise this card" },
+  "review.reviseHint": { zh: "\u53EA\u6539\u672C\u9898\u6240\u5728\u7684 Markdown\uFF0C\u4FDD\u7559\u539F\u8BED\u6CD5\u3002\u53CC\u5411\u6216\u6316\u7A7A\u4F1A\u7F16\u8F91\u6574\u7EC4\u3002\u4FDD\u5B58\u540E\u91CD\u65B0\u52A0\u8F7D\u961F\u5217\uFF0C\u4E0D\u91CD\u5199\u5DF2\u6709\u8BC4\u5206\u3002", en: "Edit this prompt\u2019s Markdown and keep its syntax. This edits the whole group for reversed or cloze cards. Saving reloads the queue without rewriting past grades." },
+  "review.reviseKeep": { zh: "\u4FDD\u5B58\u5E76\u4FDD\u7559\u8FDB\u5EA6", en: "Save and keep progress" },
+  "review.reviseFresh": { zh: "\u4FDD\u5B58\uFF0C\u6539\u52A8\u7684\u9898\u4F5C\u4E3A\u65B0\u5361", en: "Save changed prompts as new cards" },
+  "review.reviseAmbiguous": { zh: "\u65E0\u6CD5\u5B89\u5168\u5BF9\u5E94\u8FD9\u7EC4\u5361\u3002\u8BF7\u6253\u5F00\u539F\u6587\u4FEE\u6539\uFF0C\u65E7\u8FDB\u5EA6\u4E0D\u4F1A\u81EA\u52A8\u7EE7\u627F\u3002", en: "This group cannot be matched safely. Edit the source note; old progress won\u2019t carry over automatically." },
+  "review.reviseCollision": { zh: "\u4FEE\u6539\u540E\u7684\u5361\u7247\u5DF2\u6709\u8BB0\u5F55\uFF0C\u65E0\u6CD5\u5B89\u5168\u8986\u76D6\u3002", en: "The revised card already has progress and cannot be overwritten safely." },
+  "review.reviseFailed": { zh: "\u65E0\u6CD5\u8BFB\u53D6\u6216\u4FDD\u5B58\u8FD9\u5F20\u5361\u3002", en: "Could not read or save this card." },
+  "review.revisePartial": { zh: "\u7B14\u8BB0\u5DF2\u4FEE\u6539\uFF0C\u4F46\u672A\u80FD\u786E\u8BA4\u8FDB\u5EA6\u8FC1\u79FB\u3002\u8BF7\u91CD\u65B0\u6253\u5F00\u5361\u7247\u5E93\u6838\u5BF9\u3002", en: "The note was changed, but progress transfer could not be confirmed. Reopen the card library to check." },
+  "review.reviseRefreshFailed": { zh: "\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u6CA1\u6709\u5237\u65B0\u5F53\u524D\u961F\u5217\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u590D\u4E60\u3002", en: "Saved, but the current queue could not refresh. Reopen the review view." },
+  "review.migrateNoteSchedules": { zh: "\u8FC1\u79FB\u65E7\u7B14\u8BB0\u5361\u6392\u671F\u5230\u5B66\u4E60\u6570\u636E", en: "Copy legacy note schedules to learning data" },
+  "review.migrateNoteSchedulesDone": { zh: "\u8FC1\u79FB\u4E86 {count} \u7BC7\u7B14\u8BB0\u7684\u6392\u671F\uFF1B\u539F\u7B14\u8BB0\u672A\u4FEE\u6539\u3002", en: "Copied schedules for {count} notes. The notes were not modified." },
+  "review.migrateNoteSchedulesFailed": { zh: "\u65E0\u6CD5\u8FC1\u79FB\u7B14\u8BB0\u5361\u6392\u671F\uFF1A{error}", en: "Could not copy note schedules: {error}" },
+  "setup.focusUntil": { zh: "\u8FD1\u671F\u4F18\u5148\u81F3", en: "Prioritize until" },
+  "setup.focusUntilHint": { zh: "\u9009\u586B\u3002\u5F53\u5929\u7ED3\u675F\u524D\uFF0C\u5E38\u89C4\u590D\u4E60\u4F1A\u4F18\u5148\u663E\u793A\u672C\u8BA1\u5212\u5185\u5DF2\u5230\u671F\u7684\u5361\uFF1B\u4E0D\u6539\u5230\u671F\u65E5\u3002", en: "Optional. Until the end of this day, regular review prioritizes due cards from this plan without rescheduling them." }
+};
+
 // src/i18n.ts
 var MESSAGES = {
   ...dictionaryMessages,
@@ -2074,6 +2112,7 @@ var MESSAGES = {
   ...reviewLibraryMessages,
   ...selectionPillMessages,
   ...readerMessages,
+  ...reviewFlowMessages,
   "language.name": { zh: "\u754C\u9762\u8BED\u8A00", en: "Interface language" },
   "language.zh": { zh: "\u4E2D\u6587", en: "\u4E2D\u6587" },
   "language.en": { zh: "English", en: "English" },
@@ -2523,11 +2562,11 @@ var MESSAGES = {
 };
 function createI18n(getLanguage) {
   const language = () => getLanguage() === "en" ? "en" : "zh";
-  const t = (key, vars = {}) => {
-    const pair = MESSAGES[key];
-    let text = pair ? pair[language()] || pair.zh || key : key;
-    for (const [name, value] of Object.entries(vars)) text = text.replaceAll(`{${name}}`, String(value));
-    return text;
+  const t = (key2, vars = {}) => {
+    const pair = MESSAGES[key2];
+    let text2 = pair ? pair[language()] || pair.zh || key2 : key2;
+    for (const [name, value] of Object.entries(vars)) text2 = text2.replaceAll(`{${name}}`, String(value));
+    return text2;
   };
   return { t, language };
 }
@@ -2633,28 +2672,28 @@ function effectivePriority(priority, now = Date.now()) {
   return 1 - (1 - Math.max(0, Math.min(1, priority.initial))) * 2 ** (-days / PRIORITY_HALF_LIFE_DAYS);
 }
 function reviewItemPriority(item, priorities, now = Date.now()) {
-  return Math.max(...reviewItemKeys(item).map((key) => effectivePriority(priorities?.[key], now)));
+  return Math.max(...reviewItemKeys(item).map((key2) => effectivePriority(priorities?.[key2], now)));
 }
 function lowerReviewPriority(settings, keys, at = (/* @__PURE__ */ new Date()).toISOString()) {
   settings.reviewPriorities ||= {};
-  for (const key of keys) settings.reviewPriorities[key] = { at, initial: 0.25 };
+  for (const key2 of keys) settings.reviewPriorities[key2] = { at, initial: 0.25 };
 }
 function orderByReviewPriority(queue, priorities, now = Date.now()) {
   return queue.map((item, index) => ({ item, rank: index + (1 - reviewItemPriority(item, priorities, now)) * queue.length })).sort((left, right) => left.rank - right.rank).map(({ item }) => item);
 }
 async function changeReviewPriority(settings, keys, lower, save) {
-  const previous = new Map(keys.map((key) => [key, settings.reviewPriorities?.[key]]));
+  const previous = new Map(keys.map((key2) => [key2, settings.reviewPriorities?.[key2]]));
   if (lower) lowerReviewPriority(settings, keys);
-  else for (const key of keys) delete settings.reviewPriorities[key];
-  const applied = new Map(keys.map((key) => [key, settings.reviewPriorities[key]]));
+  else for (const key2 of keys) delete settings.reviewPriorities[key2];
+  const applied = new Map(keys.map((key2) => [key2, settings.reviewPriorities[key2]]));
   try {
     await save();
   } catch (error) {
-    for (const key of keys) {
-      if (settings.reviewPriorities[key] !== applied.get(key)) continue;
-      const before = previous.get(key);
-      if (before) settings.reviewPriorities[key] = before;
-      else delete settings.reviewPriorities[key];
+    for (const key2 of keys) {
+      if (settings.reviewPriorities[key2] !== applied.get(key2)) continue;
+      const before = previous.get(key2);
+      if (before) settings.reviewPriorities[key2] = before;
+      else delete settings.reviewPriorities[key2];
     }
     throw error;
   }
@@ -2691,9 +2730,9 @@ function groupLibraryCards(cards, mode, dictionaries, app, getTags, ungrouped) {
   for (const card of cards) {
     const labels = labelsFor(card);
     for (const [id, label] of labels.length ? labels : [["", ungrouped]]) {
-      const key = id || "ungrouped", group = groups.get(key) || { id: key, label: label || ungrouped, cards: [] };
+      const key2 = id || "ungrouped", group = groups.get(key2) || { id: key2, label: label || ungrouped, cards: [] };
       group.cards.push(card);
-      groups.set(key, group);
+      groups.set(key2, group);
     }
   }
   return [...groups.values()].sort((a, b) => a.label.localeCompare(b.label));
@@ -2710,7 +2749,7 @@ function normalizeLibraryState(saved = {}) {
   const groupBy = savedGroup === "hub" ? "file" : libraryGroups.find((value) => value === savedGroup) || "none";
   return {
     status: ["all", "unreviewed", "reviewed", "suspended", "archived"].includes(saved.status) ? saved.status : "all",
-    sort: legacy ? "discovered" : librarySorts.some((key) => key === saved.sort) ? saved.sort : "name",
+    sort: legacy ? "discovered" : librarySorts.some((key2) => key2 === saved.sort) ? saved.sort : "name",
     direction: saved.direction === "asc" ? "asc" : saved.direction === "desc" || legacy && saved.sort === "newest" ? "desc" : "asc",
     view: saved.view === "cards" ? "cards" : "list",
     hasCurve: saved.hasCurve === true,
@@ -2723,7 +2762,7 @@ function normalizeCompactLibraryState(saved = {}) {
   const state = normalizeLibraryState(saved);
   return {
     ...state,
-    sort: compactLibrarySorts.some((key) => key === state.sort) ? state.sort : "reps",
+    sort: compactLibrarySorts.some((key2) => key2 === state.sort) ? state.sort : "reps",
     status: "all",
     hasCurve: false,
     category: ""
@@ -2745,8 +2784,8 @@ function libraryMetrics(state, today = localDate(/* @__PURE__ */ new Date())) {
 function selectLibraryCards(cards, host, input, today = localDate(/* @__PURE__ */ new Date()), reviewedOnly = false) {
   const state = normalizeLibraryState(input);
   const first = /* @__PURE__ */ new Map();
-  for (const event of host.settings.reviewEvents) for (const key of event.memberKeys) {
-    if (!first.has(key) || event.timestamp < first.get(key)) first.set(key, event.timestamp);
+  for (const event of host.settings.reviewEvents) for (const key2 of event.memberKeys) {
+    if (!first.has(key2) || event.timestamp < first.get(key2)) first.set(key2, event.timestamp);
   }
   const metrics = /* @__PURE__ */ new Map();
   const result = cards.filter((card) => {
@@ -2952,7 +2991,7 @@ function attachCurveControls(root, refresh) {
 }
 
 // src/curve-view.ts
-var escape = (text) => text.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+var escape = (text2) => text2.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 function buildCurveViewHtml(card, build, t) {
   const recent = build(card, 8);
   if (!recent) return "";
@@ -3537,12 +3576,12 @@ var LexisLogView = class extends import_obsidian15.ItemView {
     const header = root.createDiv({ cls: "lexis-log-header" });
     header.createEl("h2", { text: this.plugin.t("log.title") });
     const tabs = header.createDiv({ cls: "lexis-segments" });
-    for (const [key, label] of [["history", "log.history"], ["unreviewed", "log.unreviewed"], ["reviewed", "library.title"]]) {
-      const button = tabs.createEl("button", { cls: `lexis-segment${this.tab === key ? " is-active" : ""}`, text: this.plugin.t(label) });
-      button.setAttribute("aria-pressed", String(this.tab === key));
-      if (key === "reviewed") button.setAttribute("title", this.plugin.t("library.hint"));
+    for (const [key2, label] of [["history", "log.history"], ["unreviewed", "log.unreviewed"], ["reviewed", "library.title"]]) {
+      const button = tabs.createEl("button", { cls: `lexis-segment${this.tab === key2 ? " is-active" : ""}`, text: this.plugin.t(label) });
+      button.setAttribute("aria-pressed", String(this.tab === key2));
+      if (key2 === "reviewed") button.setAttribute("title", this.plugin.t("library.hint"));
       button.onclick = () => {
-        this.tab = key;
+        this.tab = key2;
         this.selectedKey = "";
         void this.refresh();
       };
@@ -3614,11 +3653,11 @@ var LexisLogView = class extends import_obsidian15.ItemView {
   }
   renderFilter(host) {
     const group = host.createDiv({ cls: "lexis-segments lexis-log-types" });
-    for (const [key, label] of [["all", "common.all"], ["note", "log.notes"], ["syntax", "log.syntax"]]) {
-      const button = group.createEl("button", { cls: `lexis-segment${this.filter === key ? " is-active" : ""}`, text: this.plugin.t(label) });
-      button.setAttribute("aria-pressed", String(this.filter === key));
+    for (const [key2, label] of [["all", "common.all"], ["note", "log.notes"], ["syntax", "log.syntax"]]) {
+      const button = group.createEl("button", { cls: `lexis-segment${this.filter === key2 ? " is-active" : ""}`, text: this.plugin.t(label) });
+      button.setAttribute("aria-pressed", String(this.filter === key2));
       button.onclick = () => {
-        this.filter = key;
+        this.filter = key2;
         void this.refresh();
       };
     }
@@ -3628,8 +3667,8 @@ var LexisLogView = class extends import_obsidian15.ItemView {
     const result = firstAttemptSuccess([...exact].reverse());
     const first = /* @__PURE__ */ new Map();
     for (const event of [...exact].reverse()) {
-      const key = event.memberKeys.join("|");
-      if (!first.has(key)) first.set(key, event);
+      const key2 = event.memberKeys.join("|");
+      if (!first.has(key2)) first.set(key2, event);
     }
     const predicted = [...first.values()].filter((event) => Number.isFinite(event.retention) && event.retention > 0);
     host.createEl("h3", { text: this.plugin.t("log.dayStats") });
@@ -3950,7 +3989,7 @@ function maskClozeAnswers(markdown, templates, revealIndexes = /* @__PURE__ */ n
   }
   return result;
 }
-var addCard = (cards, counts, filePath, kind, front, back, line, groupSource = "", combinedFront) => {
+var addCard = (cards, counts, filePath, kind, front, back, line, groupSource = "", combinedFront, endLine = line + 1) => {
   const base = [kind, front.trim(), back.trim()].join("");
   const occurrence = counts.get(base) || 0;
   counts.set(base, occurrence + 1);
@@ -3962,7 +4001,8 @@ var addCard = (cards, counts, filePath, kind, front, back, line, groupSource = "
     front: front.trim(),
     back: back.trim(),
     combinedFront: combinedFront?.trim(),
-    line
+    line,
+    endLine
   });
 };
 function parseSyntaxCards(markdown, filePath, templates, options = {}) {
@@ -3995,7 +4035,7 @@ function parseSyntaxCards(markdown, filePath, templates, options = {}) {
       if (!hasQuestion(question) || !answer) continue;
       for (let used = questionStart; used < answerEnd; used++) consumed.add(used);
       addCard(cards, counts, filePath, "block", question, answer, questionStart, `${question}
-${answer}`);
+${answer}`, void 0, answerEnd);
       index = Math.max(index, answerEnd - 1);
     }
   }
@@ -4107,9 +4147,9 @@ var ReviewCatalog = class {
   start() {
     if (this.started || this.disposed) return;
     this.started = true;
-    for (const [key, meta] of Object.entries(this.host.settings.reviewCardMeta)) {
+    for (const [key2, meta] of Object.entries(this.host.settings.reviewCardMeta)) {
       const keys = this.keysByPath.get(meta.filePath) || /* @__PURE__ */ new Set();
-      keys.add(key);
+      keys.add(key2);
       this.keysByPath.set(meta.filePath, keys);
     }
     this.host.registerEvent(this.host.app.metadataCache.on("changed", (file) => {
@@ -4238,9 +4278,9 @@ var ReviewCatalog = class {
       if (!paths.has(path) && this.removeFile(path)) this.scheduleSave();
     }
     const syntaxKeys = new Set([...this.parsed.values()].flatMap((cards) => cards.map((card) => `syntax:${card.id}`)));
-    for (const key of Object.keys(this.host.settings.reviewPriorities)) {
-      if (key.startsWith("syntax:") ? syntaxKeys.has(key) : paths.has(key)) continue;
-      delete this.host.settings.reviewPriorities[key];
+    for (const key2 of Object.keys(this.host.settings.reviewPriorities)) {
+      if (key2.startsWith("syntax:") ? syntaxKeys.has(key2) : paths.has(key2)) continue;
+      delete this.host.settings.reviewPriorities[key2];
       this.scheduleSave();
     }
     if (!this.host.settings.reviewCatalogInitialized) {
@@ -4279,10 +4319,10 @@ var ReviewCatalog = class {
     const cards = this.fileCards(file);
     const keys = new Set(cards.map((card) => card.key));
     let changed = rememberReviewCards(this.host.settings, cards, !this.host.settings.reviewCatalogInitialized);
-    for (const key of this.keysByPath.get(file.path) || []) {
-      if (keys.has(key)) continue;
-      delete this.host.settings.reviewCardMeta[key];
-      delete this.host.settings.reviewPriorities[key];
+    for (const key2 of this.keysByPath.get(file.path) || []) {
+      if (keys.has(key2)) continue;
+      delete this.host.settings.reviewCardMeta[key2];
+      delete this.host.settings.reviewPriorities[key2];
       changed = true;
     }
     this.keysByPath.set(file.path, keys);
@@ -4293,10 +4333,10 @@ var ReviewCatalog = class {
     this.parsed.delete(path);
     this.failedPaths.delete(path);
     let changed = false;
-    for (const key of /* @__PURE__ */ new Set([path, ...this.keysByPath.get(path) || []])) {
-      if (key in this.host.settings.reviewCardMeta || key in this.host.settings.reviewPriorities) changed = true;
-      delete this.host.settings.reviewCardMeta[key];
-      delete this.host.settings.reviewPriorities[key];
+    for (const key2 of /* @__PURE__ */ new Set([path, ...this.keysByPath.get(path) || []])) {
+      if (key2 in this.host.settings.reviewCardMeta || key2 in this.host.settings.reviewPriorities) changed = true;
+      delete this.host.settings.reviewCardMeta[key2];
+      delete this.host.settings.reviewPriorities[key2];
     }
     this.keysByPath.delete(path);
     return changed;
@@ -4351,20 +4391,190 @@ var ReviewCatalog = class {
   }
 };
 
+// src/occurrence-index.ts
+var ASCII_WORD_RUN = /[a-z0-9_]+/g;
+var NON_ASCII_RUN = /[\p{L}\p{N}]+/gu;
+function hasNonAscii(value) {
+  for (let i = 0; i < value.length; i++) {
+    if (value.charCodeAt(i) >= 128) return true;
+  }
+  return false;
+}
+function extractIndexTokens(raw) {
+  const tokens = /* @__PURE__ */ new Set();
+  if (!raw) return tokens;
+  const normalized3 = compactMixedScriptSpacing(raw.toLowerCase());
+  let match;
+  ASCII_WORD_RUN.lastIndex = 0;
+  while (match = ASCII_WORD_RUN.exec(normalized3)) {
+    tokens.add(`w:${match[0]}`);
+  }
+  if (hasNonAscii(normalized3)) {
+    NON_ASCII_RUN.lastIndex = 0;
+    while (match = NON_ASCII_RUN.exec(normalized3)) {
+      const run = match[0];
+      if (!hasNonAscii(run)) continue;
+      const chars = [...run];
+      for (let i = 0; i < chars.length; i++) {
+        if ((chars[i].codePointAt(0) || 0) >= 128) {
+          tokens.add(`u:${chars[i]}`);
+        }
+        if (i + 1 < chars.length && ((chars[i].codePointAt(0) || 0) >= 128 || (chars[i + 1].codePointAt(0) || 0) >= 128)) {
+          tokens.add(`b:${chars[i]}${chars[i + 1]}`);
+        }
+      }
+    }
+  }
+  return tokens;
+}
+function extractQueryTokens(query) {
+  if (!query) return [];
+  const normalized3 = compactMixedScriptSpacing(query.toLowerCase());
+  const required = /* @__PURE__ */ new Set();
+  let match;
+  ASCII_WORD_RUN.lastIndex = 0;
+  while (match = ASCII_WORD_RUN.exec(normalized3)) {
+    required.add(`w:${match[0]}`);
+  }
+  let addedBigram = false;
+  const unigrams = [];
+  if (hasNonAscii(normalized3)) {
+    NON_ASCII_RUN.lastIndex = 0;
+    while (match = NON_ASCII_RUN.exec(normalized3)) {
+      const run = match[0];
+      if (!hasNonAscii(run)) continue;
+      const chars = [...run];
+      if (chars.length === 1) {
+        unigrams.push(`u:${chars[0]}`);
+        continue;
+      }
+      for (let i = 0; i + 1 < chars.length; i++) {
+        if ((chars[i].codePointAt(0) || 0) >= 128 || (chars[i + 1].codePointAt(0) || 0) >= 128) {
+          required.add(`b:${chars[i]}${chars[i + 1]}`);
+          addedBigram = true;
+        }
+      }
+    }
+  }
+  if (!addedBigram) {
+    for (const uni of unigrams) required.add(uni);
+  }
+  return [...required];
+}
+var OccurrenceInvertedIndex = class {
+  constructor() {
+    this.nextId = 1;
+    this.keyToId = /* @__PURE__ */ new Map();
+    this.idToValue = /* @__PURE__ */ new Map();
+    this.idToStamp = /* @__PURE__ */ new Map();
+    this.docTokens = /* @__PURE__ */ new Map();
+    this.postings = /* @__PURE__ */ new Map();
+  }
+  get size() {
+    return this.keyToId.size;
+  }
+  has(key2) {
+    return this.keyToId.has(key2);
+  }
+  getStamp(key2) {
+    const id = this.keyToId.get(key2);
+    return id !== void 0 ? this.idToStamp.get(id) : void 0;
+  }
+  keys() {
+    return this.keyToId.keys();
+  }
+  upsert(key2, value, text2, stamp = "") {
+    const existingId = this.keyToId.get(key2);
+    if (existingId !== void 0) {
+      if (stamp && this.idToStamp.get(existingId) === stamp) {
+        this.idToValue.set(existingId, value);
+        return;
+      }
+      this.removeById(existingId);
+    }
+    const id = existingId ?? this.nextId++;
+    this.keyToId.set(key2, id);
+    this.idToValue.set(id, value);
+    this.idToStamp.set(id, stamp);
+    const tokens = [...extractIndexTokens(text2)];
+    this.docTokens.set(id, tokens);
+    for (const token of tokens) {
+      let set = this.postings.get(token);
+      if (!set) {
+        set = /* @__PURE__ */ new Set();
+        this.postings.set(token, set);
+      }
+      set.add(id);
+    }
+  }
+  remove(key2) {
+    const id = this.keyToId.get(key2);
+    if (id === void 0) return;
+    this.removeById(id);
+    this.keyToId.delete(key2);
+    this.idToValue.delete(id);
+    this.idToStamp.delete(id);
+  }
+  clear() {
+    this.keyToId.clear();
+    this.idToValue.clear();
+    this.idToStamp.clear();
+    this.docTokens.clear();
+    this.postings.clear();
+  }
+  /**
+   * Return candidate documents containing every query token.
+   * Returns null when the query yields no indexable tokens (e.g. pure punctuation),
+   * signaling the caller to scan all documents.
+   */
+  candidates(query) {
+    const tokens = extractQueryTokens(query);
+    if (!tokens.length) return null;
+    const lists = [];
+    for (const token of tokens) {
+      const set = this.postings.get(token);
+      if (!set || !set.size) return [];
+      lists.push(set);
+    }
+    lists.sort((a, b) => a.size - b.size);
+    const smallest = lists[0];
+    const results = [];
+    outer: for (const id of smallest) {
+      for (let i = 1; i < lists.length; i++) {
+        if (!lists[i].has(id)) continue outer;
+      }
+      const value = this.idToValue.get(id);
+      if (value !== void 0) results.push(value);
+    }
+    return results;
+  }
+  removeById(id) {
+    const previous = this.docTokens.get(id);
+    if (!previous) return;
+    for (const token of previous) {
+      const set = this.postings.get(token);
+      if (!set) continue;
+      set.delete(id);
+      if (!set.size) this.postings.delete(token);
+    }
+    this.docTokens.delete(id);
+  }
+};
+
 // src/occurrence-search.ts
 function pdfItemsToText(items) {
   let out = "";
   let prev = null;
   for (const item of items || []) {
-    const text = String(item && item.str || "");
-    if (!text) {
+    const text2 = String(item && item.str || "");
+    if (!text2) {
       if (item && item.hasEOL) out += "\n";
       continue;
     }
     let separator = "";
     if (prev) {
       if (prev.hasEOL) separator = "\n";
-      else if (!/\s$/.test(out) && !/^\s/.test(text)) {
+      else if (!/\s$/.test(out) && !/^\s/.test(text2)) {
         const pt = prev.transform || [], ct = item.transform || [];
         const sameLine = Number.isFinite(pt[5]) && Number.isFinite(ct[5]) ? Math.abs(pt[5] - ct[5]) <= Math.max(1, Math.abs(pt[3] || ct[3] || 0) * 0.45) : true;
         if (!sameLine) separator = "\n";
@@ -4376,13 +4586,13 @@ function pdfItemsToText(items) {
         } else separator = " ";
       }
     }
-    out += separator + text;
+    out += separator + text2;
     prev = item;
   }
   return out;
 }
-function normalizePdfText(text) {
-  return String(text || "").replace(/([\p{L}\p{N}])-\s*\n\s*([\p{L}\p{N}])/gu, "$1$2").replace(/\s+/g, " ").trim();
+function normalizePdfText(text2) {
+  return String(text2 || "").replace(/([\p{L}\p{N}])-\s*\n\s*([\p{L}\p{N}])/gu, "$1$2").replace(/\s+/g, " ").trim();
 }
 function mergeOccurrences(markdown, pdf, limit) {
   const out = [], max = Math.max(1, Number(limit) || 1);
@@ -4392,11 +4602,39 @@ function mergeOccurrences(markdown, pdf, limit) {
   }
   return out;
 }
+function fileStamp(file) {
+  return `${file.stat?.mtime || 0}:${file.stat?.size || 0}`;
+}
+function yieldControl() {
+  return new Promise((resolve) => window.setTimeout(resolve, 0));
+}
 function createOccurrenceSearch(options) {
   const { app, loadPdfJs: loadPdfJs2, boundedSource: boundedSource2, extractSentence, markdownAllowed, inScope } = options;
   const pdfCache = /* @__PURE__ */ new Map();
+  const markdownIndex = new OccurrenceInvertedIndex();
+  const pdfPageIndex = new OccurrenceInvertedIndex();
+  const pdfIndexedPages = /* @__PURE__ */ new Map();
+  const dirtyMarkdown = /* @__PURE__ */ new Set();
+  let markdownPrimed = false;
+  let primingTask = null;
+  const removePdfFromIndex = (path) => {
+    const keys = pdfIndexedPages.get(path);
+    if (!keys) return;
+    for (const key2 of keys) pdfPageIndex.remove(key2);
+    pdfIndexedPages.delete(path);
+  };
+  const indexPdfPages = (path, pages, signature) => {
+    removePdfFromIndex(path);
+    const keys = [];
+    for (const page of pages) {
+      const key2 = `${path}#${page.page}`;
+      pdfPageIndex.upsert(key2, { path, page: page.page }, page.text, signature);
+      keys.push(key2);
+    }
+    pdfIndexedPages.set(path, keys);
+  };
   const readPdfPages = async (file) => {
-    const signature = `${file.stat && file.stat.mtime || 0}:${file.stat && file.stat.size || 0}`;
+    const signature = fileStamp(file);
     const cached = pdfCache.get(file.path);
     if (cached && cached.signature === signature) return cached.promise;
     const promise = (async () => {
@@ -4410,10 +4648,11 @@ function createOccurrenceSearch(options) {
         for (let page = 1; page <= doc.numPages; page++) {
           const pdfPage = await doc.getPage(page);
           const content = await pdfPage.getTextContent();
-          const text = normalizePdfText(pdfItemsToText(content.items));
-          if (text) pages.push({ page, text });
+          const text2 = normalizePdfText(pdfItemsToText(content.items));
+          if (text2) pages.push({ page, text: text2 });
           if (pdfPage.cleanup) pdfPage.cleanup();
         }
+        indexPdfPages(file.path, pages, signature);
         return pages;
       } catch (error) {
         console.warn(`[Lexis] PDF \u51FA\u5904\u626B\u63CF\u5931\u8D25: ${file.path}`, error);
@@ -4430,11 +4669,76 @@ function createOccurrenceSearch(options) {
     pdfCache.set(file.path, { signature, promise });
     return promise;
   };
-  const searchMarkdown = async (word, limit, scope) => {
-    const re = new RegExp(boundedSource2(word), "i"), results = [];
-    const files = app.vault.getMarkdownFiles().filter((file) => markdownAllowed(file) && inScope(file.path, scope));
+  const indexMarkdownFile = async (file) => {
+    const stamp = fileStamp(file);
+    if (!dirtyMarkdown.has(file.path) && markdownIndex.getStamp(file.path) === stamp) return;
+    dirtyMarkdown.delete(file.path);
+    try {
+      const content = await app.vault.cachedRead(file);
+      markdownIndex.upsert(file.path, file.path, content, stamp);
+    } catch {
+      markdownIndex.remove(file.path);
+    }
+  };
+  const syncMarkdownIndex = async (files, signal) => {
+    if (!markdownPrimed) {
+      if (primingTask === null) {
+        primingTask = (async () => {
+          const allFiles = app.vault.getMarkdownFiles();
+          for (let i = 0; i < allFiles.length; i += 32) {
+            await Promise.all(allFiles.slice(i, i + 32).map((file) => indexMarkdownFile(file)));
+            if (i + 32 < allFiles.length) await yieldControl();
+          }
+          markdownPrimed = true;
+        })().finally(() => {
+          primingTask = null;
+        });
+      }
+      await primingTask;
+      if (signal?.aborted) return false;
+    }
+    const livePaths = /* @__PURE__ */ new Set();
+    const toUpdate = [];
     for (const file of files) {
-      if (results.length >= limit) break;
+      livePaths.add(file.path);
+      if (dirtyMarkdown.has(file.path) || !markdownIndex.has(file.path) || markdownIndex.getStamp(file.path) !== fileStamp(file)) {
+        toUpdate.push(file);
+      }
+    }
+    for (const indexedPath of [...markdownIndex.keys()]) {
+      if (!livePaths.has(indexedPath)) {
+        markdownIndex.remove(indexedPath);
+        dirtyMarkdown.delete(indexedPath);
+      }
+    }
+    for (let i = 0; i < toUpdate.length; i += 32) {
+      if (signal?.aborted) return false;
+      await Promise.all(toUpdate.slice(i, i + 32).map((file) => indexMarkdownFile(file)));
+      if (i + 32 < toUpdate.length) await yieldControl();
+    }
+    return !signal?.aborted;
+  };
+  const searchMarkdown = async (word, limit, scope, signal) => {
+    const allMarkdown = app.vault.getMarkdownFiles();
+    const ready = await syncMarkdownIndex(allMarkdown, signal);
+    if (!ready) return [];
+    const byPath = new Map(allMarkdown.map((file) => [file.path, file]));
+    const candidatePaths = markdownIndex.candidates(word);
+    const candidateFiles = [];
+    if (candidatePaths === null) {
+      for (const file of allMarkdown) {
+        if (markdownAllowed(file) && inScope(file.path, scope)) candidateFiles.push(file);
+      }
+    } else {
+      for (const path of candidatePaths) {
+        const file = byPath.get(path);
+        if (file && markdownAllowed(file) && inScope(file.path, scope)) candidateFiles.push(file);
+      }
+    }
+    const re = new RegExp(boundedSource2(word), "i");
+    const results = [];
+    for (const file of candidateFiles) {
+      if (signal?.aborted || results.length >= limit) break;
       let content;
       try {
         content = await app.vault.cachedRead(file);
@@ -4446,16 +4750,56 @@ function createOccurrenceSearch(options) {
     }
     return results;
   };
-  const searchPdf = async (word, limit, scope) => {
-    const re = new RegExp(boundedSource2(word), "i"), results = [];
+  const searchPdf = async (word, limit, scope, signal) => {
+    const re = new RegExp(boundedSource2(word), "i");
+    const results = [];
+    const seenFiles = /* @__PURE__ */ new Set();
     const files = app.vault.getFiles().filter((file) => file.extension === "pdf" && inScope(file.path, scope));
+    if (!files.length) return results;
+    const byPath = new Map(files.map((file) => [file.path, file]));
+    const uncached = [];
+    const indexedCandidates = pdfPageIndex.candidates(word);
+    const candidateByPdf = /* @__PURE__ */ new Map();
+    if (indexedCandidates) {
+      for (const hit of indexedCandidates) {
+        const list = candidateByPdf.get(hit.path);
+        if (list) list.push(hit.page);
+        else candidateByPdf.set(hit.path, [hit.page]);
+      }
+    }
     for (const file of files) {
-      if (results.length >= limit) break;
+      if (signal?.aborted || results.length >= limit) return results;
+      const cached = pdfCache.get(file.path);
+      if (!cached || cached.signature !== fileStamp(file)) {
+        uncached.push(file);
+        continue;
+      }
+      if (indexedCandidates !== null && pdfIndexedPages.has(file.path) && !candidateByPdf.has(file.path)) {
+        continue;
+      }
+      const pages = await cached.promise;
+      if (signal?.aborted) return results;
+      const targetPages = candidateByPdf.get(file.path);
+      const pageSet = targetPages ? new Set(targetPages) : null;
+      for (const page of pages) {
+        if (pageSet && !pageSet.has(page.page)) continue;
+        const index = page.text.search(re);
+        if (index < 0) continue;
+        results.push({ file, page: page.page, sentence: extractSentence(page.text, index) });
+        seenFiles.add(file.path);
+        break;
+      }
+    }
+    for (const file of uncached) {
+      if (signal?.aborted || results.length >= limit || seenFiles.has(file.path)) break;
+      if (!byPath.has(file.path)) continue;
       const pages = await readPdfPages(file);
+      if (signal?.aborted) break;
       for (const page of pages) {
         const index = page.text.search(re);
         if (index < 0) continue;
         results.push({ file, page: page.page, sentence: extractSentence(page.text, index) });
+        seenFiles.add(file.path);
         break;
       }
     }
@@ -4465,13 +4809,28 @@ function createOccurrenceSearch(options) {
     clearResults() {
       return;
     },
-    invalidatePdf(path) {
-      if (path) pdfCache.delete(path);
-      else pdfCache.clear();
+    invalidateFile(path) {
+      if (path) dirtyMarkdown.add(path);
+      else {
+        markdownIndex.clear();
+        dirtyMarkdown.clear();
+        markdownPrimed = false;
+      }
     },
-    async find(word, { limit = 6, scope = [], includePdf = true } = {}) {
-      const markdownPromise = searchMarkdown(word, limit, scope);
-      const pdfPromise = includePdf ? searchPdf(word, limit, scope) : Promise.resolve([]);
+    invalidatePdf(path) {
+      if (path) {
+        pdfCache.delete(path);
+        removePdfFromIndex(path);
+      } else {
+        pdfCache.clear();
+        pdfPageIndex.clear();
+        pdfIndexedPages.clear();
+      }
+    },
+    async find(word, { limit = 6, scope = [], includePdf = true, signal } = {}) {
+      if (signal?.aborted) return [];
+      const markdownPromise = searchMarkdown(word, limit, scope, signal);
+      const pdfPromise = includePdf ? searchPdf(word, limit, scope, signal) : Promise.resolve([]);
       const [markdown, pdf] = await Promise.all([markdownPromise, pdfPromise]);
       return mergeOccurrences(markdown, pdf, limit);
     }
@@ -4697,7 +5056,7 @@ var EncounterStore = class {
       const destination = `${folder}/${name}`;
       if (!await this.adapter.exists(destination)) throw new Error("Encounter data has not finished moving");
       const target = await this.readSnapshot(destination);
-      if (Object.entries(snapshot.entries).every(([key, value]) => target.entries[key] && newer(target.entries[key], value) === target.entries[key])) {
+      if (Object.entries(snapshot.entries).every(([key2, value]) => target.entries[key2] && newer(target.entries[key2], value) === target.entries[key2])) {
         await this.adapter.remove(`${this.folder}/${name}`);
       } else throw new Error("Encounter data changed during the move; source was retained");
     }
@@ -4730,6 +5089,7 @@ var LEARNING_FIELDS = [
   "reviewCatalogInitialized",
   "reviewPriorities",
   "syntaxCardStates",
+  "noteCardStates",
   "suspendedReviewItems"
 ];
 var copy = (value) => JSON.parse(JSON.stringify(value));
@@ -4751,10 +5111,10 @@ function pruneLearning(data, days, today = localDate(/* @__PURE__ */ new Date())
   if (days === null) return copy(data);
   const result = copy(data), cutoff = addDays(today, 1 - retentionDays(days));
   result.reviewEvents = result.reviewEvents.filter((event) => event.date >= cutoff);
-  for (const [key, history] of Object.entries(result.reviewHistory)) {
+  for (const [key2, history] of Object.entries(result.reviewHistory)) {
     const recent = Array.isArray(history) ? history.filter((event) => event.date >= cutoff).slice(-64) : [];
-    if (recent.length) result.reviewHistory[key] = recent;
-    else delete result.reviewHistory[key];
+    if (recent.length) result.reviewHistory[key2] = recent;
+    else delete result.reviewHistory[key2];
   }
   for (const field of ["reviewLog", "reviewGoalHistory"]) {
     for (const day of Object.keys(result[field])) if (day < cutoff) delete result[field][day];
@@ -4779,20 +5139,22 @@ function flattenLearning(data) {
         for (const event of history) (byDate[event.date] ??= []).push(event);
         for (const [date, events] of Object.entries(byDate)) entries[JSON.stringify([field, JSON.stringify([card, date])])] = events;
       }
+    } else if (field === "noteCardStates") {
+      for (const [path, schedule] of Object.entries(data.noteCardStates || {})) entries[JSON.stringify(["syntaxCardStates", `note:${path}`])] = schedule;
     } else if (field === "reviewCatalogInitialized") entries[JSON.stringify([field, "$value"])] = value;
-    else if (record(value)) for (const [key, item] of Object.entries(value)) entries[JSON.stringify([field, key])] = item;
+    else if (record(value)) for (const [key2, item] of Object.entries(value)) entries[JSON.stringify([field, key2])] = item;
   }
   return entries;
 }
-function entryParts(key) {
-  const parsed = JSON.parse(key);
+function entryParts(key2) {
+  const parsed = JSON.parse(key2);
   if (!Array.isArray(parsed) || parsed.length !== 2 || !LEARNING_FIELDS.includes(parsed[0]) || typeof parsed[1] !== "string") {
     throw new Error("Invalid learning record key");
   }
   return parsed;
 }
-function entryDay(key, value) {
-  const [field, id] = entryParts(key);
+function entryDay(key2, value) {
+  const [field, id] = entryParts(key2);
   if (field === "reviewLog" || field === "reviewGoalHistory") return id;
   if (field === "reviewEvents") return record(value) && typeof value.date === "string" ? value.date : null;
   if (field === "reviewHistory") {
@@ -4802,8 +5164,8 @@ function entryDay(key, value) {
   }
   return null;
 }
-function validateLearningValue(key, value) {
-  const [field, id] = entryParts(key);
+function validateLearningValue(key2, value) {
+  const [field, id] = entryParts(key2);
   if (field === "reviewCatalogInitialized") return typeof value === "boolean";
   if (field === "reviewPlans" && id === "$order") return Array.isArray(value) && value.every((id2) => typeof id2 === "string");
   if (field === "reviewLog") return typeof value === "number" && Number.isFinite(value) && value >= 0;
@@ -4813,17 +5175,17 @@ function validateLearningValue(key, value) {
     const parts = JSON.parse(id);
     return Array.isArray(parts) && parts.length === 2 && parts.every((part) => typeof part === "string") && (parts[1] === "$date" ? typeof value === "string" : record(value) && typeof value.date === "string" && typeof value.count === "number" && Number.isFinite(value.count) && value.count >= 0);
   }
-  if (field === "reviewHistory") return Array.isArray(value) && value.every((event) => record(event) && typeof event.date === "string" && event.date === entryDay(key) && typeof event.s === "number" && Number.isFinite(event.s) && event.s > 0);
+  if (field === "reviewHistory") return Array.isArray(value) && value.every((event) => record(event) && typeof event.date === "string" && event.date === entryDay(key2) && typeof event.s === "number" && Number.isFinite(event.s) && event.s > 0);
   if (!record(value)) return false;
-  if (field === "reviewEvents") return value.id === id && typeof value.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.date) && typeof value.timestamp === "string" && typeof value.filePath === "string" && typeof value.label === "string" && (value.type === "note" || value.type === "syntax") && (value.precision === "day" || value.precision === "time") && Array.isArray(value.memberKeys) && value.memberKeys.every((key2) => typeof key2 === "string") && typeof value.grade === "number" && Number.isInteger(value.grade) && value.grade >= 1 && value.grade <= 4;
+  if (field === "reviewEvents") return value.id === id && typeof value.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.date) && typeof value.timestamp === "string" && typeof value.filePath === "string" && typeof value.label === "string" && (value.type === "note" || value.type === "syntax") && (value.precision === "day" || value.precision === "time") && Array.isArray(value.memberKeys) && value.memberKeys.every((key3) => typeof key3 === "string") && typeof value.grade === "number" && Number.isInteger(value.grade) && value.grade >= 1 && value.grade <= 4;
   if (field === "reviewPlans") return value.id === id && typeof value.name === "string" && typeof value.content === "string";
   return true;
 }
 function inflateLearning(entries) {
   const data = learningData({});
   let order = [];
-  for (const [key, value] of Object.entries(entries)) {
-    const [field, id] = entryParts(key);
+  for (const [key2, value] of Object.entries(entries)) {
+    const [field, id] = entryParts(key2);
     if (field === "reviewPlans" && id === "$order") {
       order = value;
       continue;
@@ -4841,10 +5203,12 @@ function inflateLearning(entries) {
       const [card] = JSON.parse(id);
       (data.reviewHistory[card] ??= []).push(...value);
     } else if (field === "reviewCatalogInitialized") data.reviewCatalogInitialized = value === true;
+    else if (field === "syntaxCardStates" && id.startsWith("note:"))
+      Object.defineProperty(data.noteCardStates, id.slice(5), { value, enumerable: true, configurable: true, writable: true });
     else Object.defineProperty(data[field], id, { value, enumerable: true, configurable: true, writable: true });
   }
   data.reviewEvents.sort((a, b) => a.timestamp.localeCompare(b.timestamp) || a.id.localeCompare(b.id));
-  for (const key of Object.keys(data.reviewHistory)) data.reviewHistory[key].sort((a, b) => a.date.localeCompare(b.date));
+  for (const key2 of Object.keys(data.reviewHistory)) data.reviewHistory[key2].sort((a, b) => a.date.localeCompare(b.date));
   data.reviewPlans.sort((a, b) => (order.indexOf(a.id) < 0 ? Infinity : order.indexOf(a.id)) - (order.indexOf(b.id) < 0 ? Infinity : order.indexOf(b.id)) || a.id.localeCompare(b.id));
   return data;
 }
@@ -4901,24 +5265,24 @@ var LearningStore = class {
     const stat = await this.adapter.stat(path), stamp = `${stat?.mtime}:${stat?.size}`;
     const cached = this.cache.get(path);
     if (stat && cached?.stamp === stamp) return cached.snapshot;
-    const text = await this.adapter.read(path), raw = JSON.parse(text), name = path.split("/").pop()?.match(FILE);
+    const text2 = await this.adapter.read(path), raw = JSON.parse(text2), name = path.split("/").pop()?.match(FILE);
     if (!name || !record(raw) || raw.schema !== 1 || raw.device !== name[3] || !record(raw.entries)) throw new Error(`Invalid or unsupported Lexis learning data: ${path}`);
     const entries = {};
-    for (const [key, item] of Object.entries(raw.entries)) {
-      entryParts(key);
-      if (!record(item) || !Number.isSafeInteger(item.at) || Number(item.at) < 1 || item.deleted !== true && !("value" in item) || !item.deleted && !validateLearningValue(key, item.value) || (name[1] === "state" ? !!item.day || !!entryDay(key, item.value) : item.day !== name[2] || !item.deleted && entryDay(key, item.value) !== name[2])) throw new Error(`Invalid Lexis learning record: ${path}`);
-      entries[key] = item;
+    for (const [key2, item] of Object.entries(raw.entries)) {
+      entryParts(key2);
+      if (!record(item) || !Number.isSafeInteger(item.at) || Number(item.at) < 1 || item.deleted !== true && !("value" in item) || !item.deleted && !validateLearningValue(key2, item.value) || (name[1] === "state" ? !!item.day || !!entryDay(key2, item.value) : item.day !== name[2] || !item.deleted && entryDay(key2, item.value) !== name[2])) throw new Error(`Invalid Lexis learning record: ${path}`);
+      entries[key2] = item;
     }
     const snapshot = { schema: 1, device: raw.device, entries };
-    this.cache.set(path, { text, snapshot, stamp });
+    this.cache.set(path, { text: text2, snapshot, stamp });
     return snapshot;
   }
   trim(entries) {
     if (this.days === null) return entries;
     const cutoff = addDays(localDate(new Date(this.now())), 1 - this.days), result = {};
-    for (const [key, mutation] of Object.entries(entries)) {
+    for (const [key2, mutation] of Object.entries(entries)) {
       if (mutation.day && mutation.day < cutoff) continue;
-      result[key] = mutation;
+      result[key2] = mutation;
     }
     return result;
   }
@@ -4936,20 +5300,20 @@ var LearningStore = class {
       }
       if (!day) count++;
       for (const mutation of Object.values(snapshot.entries)) this.clock = Math.max(this.clock, mutation.at);
-      if (snapshot.device === this.device) for (const [key, mutation] of Object.entries(this.trim(snapshot.entries))) {
-        if (!this.own[key] || mutation.at >= this.own[key].at) this.own[key] = mutation;
+      if (snapshot.device === this.device) for (const [key2, mutation] of Object.entries(this.trim(snapshot.entries))) {
+        if (!this.own[key2] || mutation.at >= this.own[key2].at) this.own[key2] = mutation;
       }
-      for (const [key, mutation] of Object.entries(this.trim(snapshot.entries))) {
-        const before = merged[key];
-        if (!before || mutation.at > before.mutation.at || mutation.at === before.mutation.at && snapshot.device > before.device) merged[key] = { mutation, device: snapshot.device };
+      for (const [key2, mutation] of Object.entries(this.trim(snapshot.entries))) {
+        const before = merged[key2];
+        if (!before || mutation.at > before.mutation.at || mutation.at === before.mutation.at && snapshot.device > before.device) merged[key2] = { mutation, device: snapshot.device };
       }
     }
-    for (const [key, mutation] of Object.entries(this.trim(this.own))) {
-      const before = merged[key];
-      if (!before || mutation.at > before.mutation.at || mutation.at === before.mutation.at && this.device > before.device) merged[key] = { mutation, device: this.device };
+    for (const [key2, mutation] of Object.entries(this.trim(this.own))) {
+      const before = merged[key2];
+      if (!before || mutation.at > before.mutation.at || mutation.at === before.mutation.at && this.device > before.device) merged[key2] = { mutation, device: this.device };
     }
     const values = {};
-    for (const [key, { mutation }] of Object.entries(merged)) if (!mutation.deleted) values[key] = mutation.value;
+    for (const [key2, { mutation }] of Object.entries(merged)) if (!mutation.deleted) values[key2] = mutation.value;
     const data = pruneLearning(inflateLearning(values), this.days, localDate(new Date(this.now())));
     const counts = {};
     for (const event of data.reviewEvents) counts[event.date] = (counts[event.date] || 0) + 1;
@@ -4974,12 +5338,12 @@ var LearningStore = class {
   save(data, days) {
     this.days = days === null ? null : retentionDays(days);
     const current = flattenLearning(pruneLearning(data, this.days, localDate(new Date(this.now()))));
-    for (const key of /* @__PURE__ */ new Set([...Object.keys(this.seen), ...Object.keys(current)])) {
-      if (equal(this.seen[key], current[key])) continue;
-      const value = current[key], old = this.seen[key];
+    for (const key2 of /* @__PURE__ */ new Set([...Object.keys(this.seen), ...Object.keys(current)])) {
+      if (equal(this.seen[key2], current[key2])) continue;
+      const value = current[key2], old = this.seen[key2];
       const event = value ?? old;
-      const day = entryDay(key, event);
-      this.pending[key] = { at: this.clock = Math.max(this.now(), this.clock + 1), ...value === void 0 ? { deleted: true } : { value: copy(value) }, ...day ? { day } : {} };
+      const day = entryDay(key2, event);
+      this.pending[key2] = { at: this.clock = Math.max(this.now(), this.clock + 1), ...value === void 0 ? { deleted: true } : { value: copy(value) }, ...day ? { day } : {} };
     }
     this.seen = current;
     const run = this.queue.catch(() => {
@@ -4991,20 +5355,20 @@ var LearningStore = class {
       this.own = this.trim(this.own);
       await ensureDataDirectory(this.adapter, this.directory);
       const groups = /* @__PURE__ */ new Map([["state", {}]]);
-      for (const [key, mutation] of Object.entries(this.own)) {
+      for (const [key2, mutation] of Object.entries(this.own)) {
         const kind = mutation.day ? `day-${mutation.day}` : "state";
         if (!groups.has(kind)) groups.set(kind, {});
-        groups.get(kind)[key] = mutation;
+        groups.get(kind)[key2] = mutation;
       }
       for (const [kind, entries] of groups) {
-        const path = this.path(kind), text = JSON.stringify({ schema: 1, device: this.device, entries });
-        if (this.cache.get(path)?.text === text) continue;
-        if (await this.adapter.exists(path)) await this.adapter.process(path, () => text);
-        else await this.adapter.write(path, text);
-        if (await this.adapter.read(path) !== text) throw new Error("Lexis learning data verification failed");
+        const path = this.path(kind), text2 = JSON.stringify({ schema: 1, device: this.device, entries });
+        if (this.cache.get(path)?.text === text2) continue;
+        if (await this.adapter.exists(path)) await this.adapter.process(path, () => text2);
+        else await this.adapter.write(path, text2);
+        if (await this.adapter.read(path) !== text2) throw new Error("Lexis learning data verification failed");
         this.cache.delete(path);
       }
-      for (const [key, mutation] of Object.entries(batch)) if (this.pending[key] === mutation) delete this.pending[key];
+      for (const [key2, mutation] of Object.entries(batch)) if (this.pending[key2] === mutation) delete this.pending[key2];
       return (await this.aggregate()).data;
     });
     this.queue = run;
@@ -5013,14 +5377,14 @@ var LearningStore = class {
   /** Incorporate synced records without swallowing edits made during an awaited write. */
   rebase(current, before, merged) {
     const values = flattenLearning(current), expected = flattenLearning(before), remote = flattenLearning(merged);
-    for (const key of /* @__PURE__ */ new Set([...Object.keys(expected), ...Object.keys(remote)])) {
-      if (equal(values[key], expected[key])) {
-        if (key in remote) values[key] = remote[key];
-        else delete values[key];
+    for (const key2 of /* @__PURE__ */ new Set([...Object.keys(expected), ...Object.keys(remote)])) {
+      if (equal(values[key2], expected[key2])) {
+        if (key2 in remote) values[key2] = remote[key2];
+        else delete values[key2];
       }
-      if (equal(this.seen[key], expected[key])) {
-        if (key in remote) this.seen[key] = copy(remote[key]);
-        else delete this.seen[key];
+      if (equal(this.seen[key2], expected[key2])) {
+        if (key2 in remote) this.seen[key2] = copy(remote[key2]);
+        else delete this.seen[key2];
       }
     }
     return inflateLearning(values);
@@ -5037,10 +5401,10 @@ var LearningStore = class {
     await ensureDataDirectory(this.adapter, target.directory);
     const files = (await this.adapter.list(this.directory)).files.filter((path) => FILE.test(path.split("/").pop() || "") || path === this.marker());
     for (const path of files) {
-      const text = await this.adapter.read(path), destination = `${target.directory}/${path.split("/").pop()}`;
-      created.set(destination, text);
-      await this.adapter.write(destination, text);
-      if (await this.adapter.read(destination) !== text) throw new Error("Learning data move verification failed");
+      const text2 = await this.adapter.read(path), destination = `${target.directory}/${path.split("/").pop()}`;
+      created.set(destination, text2);
+      await this.adapter.write(destination, text2);
+      if (await this.adapter.read(destination) !== text2) throw new Error("Learning data move verification failed");
     }
     return files;
   }
@@ -5124,7 +5488,10 @@ var PluginDataStorage = class {
     await this.store.flush();
   }
   async refresh() {
-    if (!this.relocating) await this.save();
+    if (this.relocating) return false;
+    const before = this.host.settings.noteCardStates;
+    await this.save();
+    return !equal(before, this.host.settings.noteCardStates);
   }
   isDataPath(path) {
     return this.store?.isDataPath(path) || false;
@@ -5188,7 +5555,7 @@ var PluginDataStorage = class {
     } catch (error) {
       if (this.store === previous) {
         this.host.settings.dataFolder = oldFolder;
-        for (const [path, text] of created) if (await io.exists(path) && await io.read(path) === text) await io.remove(path);
+        for (const [path, text2] of created) if (await io.exists(path) && await io.read(path) === text2) await io.remove(path);
         for (const folder2 of [`${target}/reviews`, target]) if (await io.exists(folder2)) {
           const root = await io.list(folder2);
           if (!root.files.length && !root.folders.length) await io.rmdir(folder2, false);
@@ -5202,7 +5569,7 @@ var PluginDataStorage = class {
 };
 
 // src/bridge-server.ts
-function createBridgeServer({ Notice: Notice21, Platform: Platform5 }) {
+function createBridgeServer({ Notice: Notice22, Platform: Platform5 }) {
   class LexisBridge2 {
     constructor(plugin) {
       this.plugin = plugin;
@@ -5219,7 +5586,7 @@ function createBridgeServer({ Notice: Notice21, Platform: Platform5 }) {
     start() {
       if (this.server) return;
       if (!Platform5.isDesktopApp) {
-        new Notice21(this.plugin.t("notice.desktopBridge"));
+        new Notice22(this.plugin.t("notice.desktopBridge"));
         return;
       }
       let http = null;
@@ -5228,7 +5595,7 @@ function createBridgeServer({ Notice: Notice21, Platform: Platform5 }) {
       } catch {
       }
       if (!http) {
-        new Notice21(this.plugin.t("notice.desktopBridge"));
+        new Notice22(this.plugin.t("notice.desktopBridge"));
         return;
       }
       const port = Number(this.plugin.settings.bridgePort) || LEXIS_BRIDGE_DEFAULT_PORT;
@@ -5244,7 +5611,7 @@ function createBridgeServer({ Notice: Notice21, Platform: Platform5 }) {
       server.on("error", (err) => {
         this.server = null;
         const reason = err.code === "EADDRINUSE" ? this.plugin.t("notice.portBusy", { port }) : err.code || err.message;
-        new Notice21(this.plugin.t("notice.bridgeFailed", { reason }));
+        new Notice22(this.plugin.t("notice.bridgeFailed", { reason }));
       });
       server.listen(port, "127.0.0.1", () => this.plugin.updateStatusBar());
       this.server = server;
@@ -5285,13 +5652,19 @@ function createBridgeServer({ Notice: Notice21, Platform: Platform5 }) {
       const token = (Array.isArray(tokenHeader) ? tokenHeader[0] : tokenHeader) || url.searchParams.get("token") || "";
       if (!plugin.settings.bridgeToken || token !== plugin.settings.bridgeToken) return send(401, { ok: false, error: "bad-token" });
       if (path === "/words" && req.method === "GET") return send(200, plugin.bridgeWordList());
-      if (path === "/word" && req.method === "GET") return send(200, await plugin.bridgeWordDetail(url.searchParams.get("key") || url.searchParams.get("w"), url.searchParams.get("lang")));
+      if (path === "/word" && req.method === "GET") {
+        return send(200, await plugin.bridgeWordDetail(
+          url.searchParams.get("key") || url.searchParams.get("w"),
+          url.searchParams.get("lang"),
+          url.searchParams.get("preload") === "1"
+        ));
+      }
       if (path === "/occurrences" && req.method === "GET") return send(200, await plugin.bridgeWordOccurrences(url.searchParams.get("key"), url.searchParams.get("lang")));
       if (path === "/word" && req.method === "DELETE") return send(200, await plugin.bridgeDeleteWord(url.searchParams.get("key") || ""));
       if (path === "/add" && req.method === "POST") return send(200, await plugin.bridgeAddWord(await this.readBody(req)));
       if (path === "/manual-add" && req.method === "POST") {
         const body = await this.readBody(req);
-        const field = (key) => typeof body[key] === "string" ? body[key] : "";
+        const field = (key2) => typeof body[key2] === "string" ? body[key2] : "";
         try {
           await plugin.saveManualTerm({
             term: field("term"),
@@ -5352,8 +5725,8 @@ async function withTimeout(promise, milliseconds) {
 }
 
 // src/relation-sections.ts
-function relationHeading(text) {
-  return text.replace(/\s+#+\s*$/, "").replace(/^\s*\d+(?:\.\d+)*[.)、]?\s+/, "").trim().normalize("NFC");
+function relationHeading(text2) {
+  return text2.replace(/\s+#+\s*$/, "").replace(/^\s*\d+(?:\.\d+)*[.)、]?\s+/, "").trim().normalize("NFC");
 }
 function parseSectionLinks(raw) {
   const clean = raw.replace(/```[\s\S]*?```/g, "").replace(/^---\n[\s\S]*?\n---/, "");
@@ -5444,13 +5817,13 @@ function createMathCssExporter(load = loadMathFont) {
     await Promise.all([...sources2].map(async (source) => {
       const url = new URL(source, base);
       if (url.protocol !== base.protocol || url.host !== base.host || !/^\/lib\/mathjax\/.*\.woff2?$/.test(url.pathname)) return;
-      const key = url.href;
-      const pending = fonts.get(key) ?? load(key);
-      fonts.set(key, pending);
+      const key2 = url.href;
+      const pending = fonts.get(key2) ?? load(key2);
+      fonts.set(key2, pending);
       try {
         replacements.set(source, await pending);
       } catch {
-        fonts.delete(key);
+        fonts.delete(key2);
       }
     }));
     return rules.map((rule) => rule.startsWith("@font-face") ? rule.replace(FONT_URL, (match, quoted, singleQuoted, bare) => {
@@ -5461,10 +5834,14 @@ function createMathCssExporter(load = loadMathFont) {
 }
 
 // src/bridge-render-api.ts
+function localDateKey() {
+  const now = /* @__PURE__ */ new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
 function textValue(value) {
   return typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? String(value) : "";
 }
-function createBridgeRenderApi({ TFile: TFile10, Component: Component8, recentReviewDates: recentReviewDates2, escapeRe: escapeRe2, renderLexisMarkdown: renderLexisMarkdown2, finishRenderMath: finishRenderMath2, escHtml, vaultImageDataUrl: vaultImageDataUrl2 }) {
+function createBridgeRenderApi({ TFile: TFile11, Component: Component9, recentReviewDates: recentReviewDates2, escapeRe: escapeRe2, renderLexisMarkdown: renderLexisMarkdown2, finishRenderMath: finishRenderMath2, escHtml, vaultImageDataUrl: vaultImageDataUrl2 }) {
   const exportMathCss = createMathCssExporter();
   class BridgeRenderApi {
     extractSection(md, name) {
@@ -5493,60 +5870,87 @@ function createBridgeRenderApi({ TFile: TFile10, Component: Component8, recentRe
       const requested = language === "en" || language === "zh" ? language : null;
       return requested ? createI18n(() => requested).t : this.t.bind(this);
     }
-    async bridgeWordDetail(key, language) {
-      const k = this.resolveIndexKey(textValue(key));
+    bridgeDetailCacheKey(key2, entry, language) {
+      const lang = language === "en" || language === "zh" ? language : this.settings.language;
+      const stamp = `${entry.file?.stat?.mtime || 0}:${entry.file?.stat?.size || 0}`;
+      const card = entry.inline ? null : this.readCard(entry.file);
+      const curveStamp = card ? `${card.s ?? ""}:${card.due ?? ""}:${card.last ?? ""}:${card.history?.length ?? 0}` : `${entry.line ?? 0}:${entry.annotation ?? ""}`;
+      return [
+        key2,
+        lang,
+        entry.file?.path || "",
+        stamp,
+        this._indexBuildId || 0,
+        this.relationGraph?.revision || 0,
+        localDateKey(),
+        this.settings.showRelated ? 1 : 0,
+        this.settings.showOccurrences ? 1 : 0,
+        this.settings.requestRetention ?? "",
+        curveStamp
+      ].join("\0");
+    }
+    async bridgeWordDetail(key2, language, preload = false) {
+      const k = this.resolveIndexKey(textValue(key2));
       const e = this.index.get(k);
       if (!e) return { ok: false, error: "not-found" };
-      const t = this.bridgeTranslator(language);
-      if (e.inline) {
-        const heading2 = this.cardHeading(e);
-        const html2 = await this.renderInlineEntryHtml(e, t);
+      if (!e.inline && !preload) {
+        this.recordEncounter(e.file, "hover");
+        void this.hoverFeedback(e.file);
+      }
+      const compute = async () => {
+        const t = this.bridgeTranslator(language);
+        if (e.inline) {
+          const heading2 = this.cardHeading(e);
+          const html2 = await this.renderInlineEntryHtml(e, t);
+          return {
+            ok: true,
+            word: e.display,
+            base: e.canonical || e.display,
+            file: e.file.path,
+            vault: this.app.vault.getName(),
+            inline: true,
+            category: e.category,
+            markdown: e.annotation || `*(${t("popover.noAnnotation")})*`,
+            title: heading2.title,
+            subtitle: heading2.subtitle,
+            colorName: e.colorToken || "",
+            html: html2,
+            mathCss: html2.includes("<mjx-container") ? await this.bridgeMathCss() : ""
+          };
+        }
+        let raw = "";
+        let body = "";
+        try {
+          raw = await this.app.vault.cachedRead(e.file);
+          body = raw.replace(/^---\n[\s\S]*?\n---\n?/, "").replace(/```dataviewjs[\s\S]*?```/g, "").replace(/```dataview[\s\S]*?```/g, "").replace(/```(?:lexis|rel)\b[\s\S]*?```/g, "");
+          body = this.compactSections(body.trim());
+        } catch {
+        }
+        const html = await this.bridgeFullHtml(e.file, e.display, t, raw);
+        const heading = this.cardHeading(e);
         return {
           ok: true,
           word: e.display,
-          base: e.canonical || e.display,
-          file: e.file.path,
+          base: e.file && e.file.basename,
+          file: e.file && e.file.path,
           vault: this.app.vault.getName(),
-          inline: true,
-          category: e.category,
-          markdown: e.annotation || `*(${t("popover.noAnnotation")})*`,
-          title: heading2.title,
-          subtitle: heading2.subtitle,
+          title: heading.title,
+          subtitle: heading.subtitle,
           colorName: e.colorToken || "",
-          html: html2,
-          mathCss: html2.includes("<mjx-container") ? await this.bridgeMathCss() : ""
+          alias: !!e.isAlias,
+          tags: [...e.tags || []],
+          meaning: this.extractSection(body, ["\u610F\u601D", "\u610F\u4E49"]),
+          markdown: body,
+          html,
+          mathCss: html.includes("<mjx-container") ? await this.bridgeMathCss() : ""
         };
-      }
-      this.recordEncounter(e.file, "hover");
-      void this.hoverFeedback(e.file);
-      let body = "";
-      try {
-        const raw = await this.app.vault.cachedRead(e.file);
-        body = raw.replace(/^---\n[\s\S]*?\n---\n?/, "").replace(/```dataviewjs[\s\S]*?```/g, "").replace(/```dataview[\s\S]*?```/g, "").replace(/```(?:lexis|rel)\b[\s\S]*?```/g, "");
-        body = this.compactSections(body.trim());
-      } catch {
-      }
-      const html = await this.bridgeFullHtml(e.file, e.display, t);
-      const heading = this.cardHeading(e);
-      return {
-        ok: true,
-        word: e.display,
-        base: e.file && e.file.basename,
-        file: e.file && e.file.path,
-        vault: this.app.vault.getName(),
-        title: heading.title,
-        subtitle: heading.subtitle,
-        colorName: e.colorToken || "",
-        alias: !!e.isAlias,
-        tags: [...e.tags || []],
-        meaning: this.extractSection(body, ["\u610F\u601D", "\u610F\u4E49"]),
-        markdown: body,
-        html,
-        mathCss: html.includes("<mjx-container") ? await this.bridgeMathCss() : ""
       };
+      if (!this.bridgeCardCache) return compute();
+      const cacheKey = this.bridgeDetailCacheKey(k, e, language);
+      return this.bridgeCardCache.getOrCompute(cacheKey, e.file?.path || "", compute);
     }
-    async bridgeWordOccurrences(key, language) {
-      const k = this.resolveIndexKey(textValue(key));
+    async bridgeWordOccurrences(key2, language) {
+      const k = this.resolveIndexKey(textValue(key2));
       const entry = this.index.get(k);
       if (!entry || entry.inline) return { ok: false, error: "not-found" };
       const html = await this.lexisBlockHtml(entry.file, entry.display, "occ", false, this.bridgeTranslator(language));
@@ -5566,7 +5970,7 @@ function createBridgeRenderApi({ TFile: TFile10, Component: Component8, recentRe
     }
     async renderInlineEntryHtml(entry, t = this.t.bind(this)) {
       const div = createDiv();
-      const comp = new Component8();
+      const comp = new Component9();
       comp.load();
       try {
         await this.renderInlineEntryInto(div, entry, comp, t);
@@ -5584,19 +5988,23 @@ function createBridgeRenderApi({ TFile: TFile10, Component: Component8, recentRe
         a.removeAttribute("data-href");
         a.classList.add("lexis-web-ilink");
       });
-      for (const img of div.querySelectorAll("img")) {
+      const images = Array.from(div.querySelectorAll("img"));
+      await Promise.all(images.map(async (img) => {
         const src = img.getAttribute("src") || "";
-        if (/^(?:https?:|data:)/i.test(src)) continue;
+        if (/^(?:https?:|data:)/i.test(src)) return;
         const embed = img.closest(".internal-embed");
         const linkPath = embed?.getAttribute("src") || embed?.getAttribute("data-href") || img.getAttribute("alt") || "";
         try {
-          const dataUrl = await vaultImageDataUrl2(this.app, linkPath, sourcePath2);
+          const load = () => vaultImageDataUrl2(this.app, linkPath, sourcePath2);
+          const dest = this.app.metadataCache.getFirstLinkpathDest(linkPath, sourcePath2);
+          const imageKey = dest ? `${dest.path}|${dest.stat?.mtime || 0}:${dest.stat?.size || 0}` : `${sourcePath2}|${linkPath}`;
+          const dataUrl = this.bridgeCardCache ? await this.bridgeCardCache.getOrLoadImage(imageKey, load) : await load();
           if (dataUrl) img.setAttribute("src", dataUrl);
           else img.remove();
         } catch {
           img.remove();
         }
-      }
+      }));
       div.querySelectorAll(".internal-embed").forEach((embed) => {
         if (embed.querySelector("img")) embed.replaceWith(...Array.from(embed.childNodes));
         else embed.remove();
@@ -5604,12 +6012,14 @@ function createBridgeRenderApi({ TFile: TFile10, Component: Component8, recentRe
       div.querySelectorAll("iframe").forEach((frame) => frame.remove());
     }
     // 整篇笔记渲成 HTML,且 ```lexis 块在原位渲染(保持文档顺序),供浏览器扩展悬浮卡用
-    async bridgeFullHtml(file, display, t = this.t.bind(this)) {
-      let raw = "";
-      try {
-        raw = await this.app.vault.cachedRead(file);
-      } catch {
-        return "";
+    async bridgeFullHtml(file, display, t = this.t.bind(this), preloadedRaw) {
+      let raw = preloadedRaw ?? "";
+      if (preloadedRaw === void 0) {
+        try {
+          raw = await this.app.vault.cachedRead(file);
+        } catch {
+          return "";
+        }
       }
       raw = raw.replace(/^---\n[\s\S]*?\n---\n?/, "").replace(/```dataviewjs[\s\S]*?```/g, "").replace(/```dataview[\s\S]*?```/g, "");
       const blocks = [];
@@ -5623,16 +6033,17 @@ function createBridgeRenderApi({ TFile: TFile10, Component: Component8, recentRe
 `;
       });
       const div = createDiv();
-      const comp = new Component8();
+      const comp = new Component9();
       comp.load();
-      try {
-        await withTimeout(renderLexisMarkdown2(this.app, raw, div, file.path || "", comp), 5e3);
-      } catch {
-      }
+      const [blockHtmls] = await Promise.all([
+        Promise.all(blocks.map((block) => this.lexisBlockHtml(file, display, block, true, t))),
+        withTimeout(renderLexisMarkdown2(this.app, raw, div, file.path || "", comp), 5e3).catch(() => {
+        })
+      ]);
       for (let i = 0; i < blocks.length; i++) {
         const marker = `@@LEXIS${i}@@`;
         const host = Array.from(div.querySelectorAll("p, div, li")).find((element) => element.textContent.trim() === marker);
-        const html = await this.lexisBlockHtml(file, display, blocks[i], true, t);
+        const html = blockHtmls[i];
         if (!host) continue;
         if (!html || !html.trim()) {
           const prev = host.previousElementSibling;
@@ -5669,7 +6080,7 @@ function createBridgeRenderApi({ TFile: TFile10, Component: Component8, recentRe
         }
         for (const h of rm) h.remove();
       })(div);
-      if (containsMath(raw)) {
+      if (containsMath(raw) && div.querySelector(".math, mjx-container")) {
         try {
           await withTimeout(finishRenderMath2(), 3e3);
         } catch {
@@ -5696,7 +6107,7 @@ function createBridgeRenderApi({ TFile: TFile10, Component: Component8, recentRe
         const map = /* @__PURE__ */ new Map();
         for (const s in resolved) if (this.inVocabFolder(s) && resolved[s] && resolved[s][file.path]) {
           const sf = this.app.vault.getAbstractFileByPath(s);
-          if (sf instanceof TFile10) map.set(s, sf.basename);
+          if (sf instanceof TFile11) map.set(s, sf.basename);
         }
         let h = `<div class="lexis-web-sec">${escHtml(t("relation.backlinks", { count: map.size }))}</div>`;
         if (!map.size) return h + `<div class="lexis-web-occ lexis-web-dim">${escHtml(t("relation.noBacklinks"))}</div>`;
@@ -5748,7 +6159,7 @@ function createBridgeRenderApi({ TFile: TFile10, Component: Component8, recentRe
           html += `<div class="lexis-web-sec">\u{1F4CD} ${escHtml(t("popover.occurrences", { count: fresh.length }))}</div>`;
           if (!fresh.length) html += `<div class="lexis-web-occ lexis-web-dim">(${escHtml(t("popover.noOccurrences"))})</div>`;
           else {
-            const comp = new Component8();
+            const comp = new Component9();
             comp.load();
             const rendered = [];
             for (const o of fresh) {
@@ -5787,18 +6198,18 @@ var HASH_TOKENS = new RegExp([
   String.raw`(?:https?|obsidian):\/\/[^\s<>]+`,
   "#"
 ].join("|"), "g");
-function escapeOccurrenceHashes(text) {
-  return text.replace(HASH_TOKENS, (token) => token === "#" ? "\\#" : token);
+function escapeOccurrenceHashes(text2) {
+  return text2.replace(HASH_TOKENS, (token) => token === "#" ? "\\#" : token);
 }
 
 // src/occurrence-render.ts
 function renderOccurrenceContent(template, values) {
-  return template.split("\n").map((line) => line.replace(/\{\{(\w+)\}\}/g, (_token, key, offset) => {
-    const raw = values[key];
-    if (!(key in values)) return _token;
+  return template.split("\n").map((line) => line.replace(/\{\{(\w+)\}\}/g, (_token, key2, offset) => {
+    const raw = values[key2];
+    if (!(key2 in values)) return _token;
     let value = typeof raw === "string" || typeof raw === "number" ? String(raw) : "";
-    if (key === "sentence") value = escapeOccurrenceHashes(value);
-    if (key === "sourceSuffix" && value && typeof values.sentence === "string" && /\n\$\$\s*$/.test(values.sentence)) value = `
+    if (key2 === "sentence") value = escapeOccurrenceHashes(value);
+    if (key2 === "sourceSuffix" && value && typeof values.sentence === "string" && /\n\$\$\s*$/.test(values.sentence)) value = `
 
 ${value.trimStart()}`;
     const before = line.slice(0, offset);
@@ -5817,7 +6228,7 @@ function errorMessage(error) {
 function textValue2(value) {
   return typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? String(value) : "";
 }
-function createBridgeApi({ DEFAULT_SETTINGS: DEFAULT_SETTINGS2, TFile: TFile10, Component: Component8, todayStr, recentReviewDates: recentReviewDates2, escapeRe: escapeRe2, renderLexisMarkdown: renderLexisMarkdown2, finishRenderMath: finishRenderMath2, escHtml, saveAnnotationImage: saveAnnotationImage2, vaultImageDataUrl: vaultImageDataUrl2 }) {
+function createBridgeApi({ DEFAULT_SETTINGS: DEFAULT_SETTINGS2, TFile: TFile11, Component: Component9, todayStr, recentReviewDates: recentReviewDates2, escapeRe: escapeRe2, renderLexisMarkdown: renderLexisMarkdown2, finishRenderMath: finishRenderMath2, escHtml, saveAnnotationImage: saveAnnotationImage2, vaultImageDataUrl: vaultImageDataUrl2 }) {
   class BridgeApi {
     // ---------- 词典桥接动作（由 Obsidian 卡片与外部阅读端共同调用） ----------
     // 网页划词/加出处:词不在库→新建,在库→加出处。来源是网址链接 [标题](url),不是 [[内链]]
@@ -5830,17 +6241,17 @@ function createBridgeApi({ DEFAULT_SETTINGS: DEFAULT_SETTINGS2, TFile: TFile10, 
       const sentence = textValue2(payload.sentence).trim();
       const url = textValue2(payload.url).trim();
       const title = (textValue2(payload.title) || url).trim().replaceAll("[", "").replaceAll("]", "");
-      const source = url ? `[${title || url}](${url})` : "";
+      const desktop = textValue2(payload.desktopSource).replace(/\s+/g, " ").trim().slice(0, 300).replace(/[\\[\]*_`<>#|~]/g, "\\$&");
+      const source = url ? `[${title || url}](${url})` : desktop;
       const occurrence = sentence || source ? { word, sentence, source, date: todayStr() } : null;
-      const dupKey = sentence || url;
       const reqFolder = this.normalizeFolder(textValue2(payload.folder));
       const folder = reqFolder && this.dictFolders().includes(reqFolder) ? reqFolder : this.primaryVocabFolder();
       const targetPath = (folder ? folder + "/" : "") + name + ".md";
       const memberships = (file) => (resolveDictionaries(this.app, this.settings.dicts || [], (item) => this.getTags(item), [file]).byFile.get(file.path) || []).map(dictionaryId);
       let existing = this.app.vault.getAbstractFileByPath(targetPath);
-      if (!(existing instanceof TFile10)) {
+      if (!(existing instanceof TFile11)) {
         const hit = this.index.get(this.resolveIndexKey(word));
-        if (hit && hit.file instanceof TFile10) existing = hit.file;
+        if (hit && hit.file instanceof TFile11) existing = hit.file;
       }
       const injectAlias = (data) => {
         const re = /^---\r?\n([\s\S]*?)\r?\n---/;
@@ -5865,7 +6276,7 @@ aliases:
 ${line}---` + data.slice(fm.index + fm[0].length);
       };
       try {
-        if (existing instanceof TFile10) {
+        if (existing instanceof TFile11) {
           if (alias) {
             if (this.app.vault.process) await this.app.vault.process(existing, injectAlias);
             else await this.app.vault.modify(existing, injectAlias(await this.app.vault.cachedRead(existing)));
@@ -5877,7 +6288,8 @@ ${line}---` + data.slice(fm.index + fm[0].length);
           }
           if (occurrence) {
             const cur = await this.app.vault.cachedRead(existing);
-            if (dupKey && (cur.includes(dupKey) || cur.includes(escapeOccurrenceHashes(dupKey)))) return { ok: true, created: false, dup: true, word, file: existing.path, dictionaries: memberships(existing) };
+            const repeated = desktop && !url ? renderOccurrenceContent(this.occurrenceTemplateDefinition()?.item ?? "", this.occurrenceValues(occurrence)).trim() : sentence || url;
+            if (repeated && (cur.includes(repeated) || cur.includes(escapeOccurrenceHashes(repeated)))) return { ok: true, created: false, dup: true, word, file: existing.path, dictionaries: memberships(existing) };
             const apply = (data) => this.insertOccurrence(data, occurrence);
             if (this.app.vault.process) await this.app.vault.process(existing, apply);
             else await this.app.vault.modify(existing, apply(cur));
@@ -5906,8 +6318,8 @@ ${line}---` + data.slice(fm.index + fm[0].length);
         return { ok: false, error: errorMessage(err) };
       }
     }
-    async bridgeDeleteWord(key) {
-      const k = this.resolveIndexKey(textValue2(key));
+    async bridgeDeleteWord(key2) {
+      const k = this.resolveIndexKey(textValue2(key2));
       const e = this.index.get(k);
       if (!e || !e.file) return { ok: false, error: "not-found" };
       if (e.inline) return { ok: false, error: "inline-readonly" };
@@ -5920,11 +6332,11 @@ ${line}---` + data.slice(fm.index + fm[0].length);
       }
     }
     async bridgeTagWord(payload) {
-      const key = this.resolveIndexKey(textValue2(payload.key));
+      const key2 = this.resolveIndexKey(textValue2(payload.key));
       const tag = textValue2(payload.tag).toLowerCase().replace(/^#/, "");
       const action = textValue2(payload.action) || "add";
       if (!tag) return { ok: false, error: "empty-tag" };
-      const e = this.index.get(key);
+      const e = this.index.get(key2);
       if (!e || !e.file) return { ok: false, error: "not-found" };
       if (e.inline) return { ok: false, error: "inline-readonly" };
       try {
@@ -5946,7 +6358,7 @@ ${line}---` + data.slice(fm.index + fm[0].length);
         for (const entry of this.index.values()) {
           if (entry.file === e.file) entry.tags = tagSet;
         }
-        return { ok: true, key, tag, action: action === "remove" ? "removed" : "added", tags: resultTags };
+        return { ok: true, key: key2, tag, action: action === "remove" ? "removed" : "added", tags: resultTags };
       } catch (err) {
         return { ok: false, error: errorMessage(err) };
       }
@@ -5986,8 +6398,8 @@ ${line}`);
     }
     renderTemplate(template, vars) {
       let out = String(template || "");
-      for (const [key, value] of Object.entries(vars || {})) {
-        out = out.replace(new RegExp(`\\{\\{${escapeRe2(key)}\\}\\}`, "g"), textValue2(value));
+      for (const [key2, value] of Object.entries(vars || {})) {
+        out = out.replace(new RegExp(`\\{\\{${escapeRe2(key2)}\\}\\}`, "g"), textValue2(value));
       }
       return out;
     }
@@ -6011,7 +6423,7 @@ ${line}`);
         const source = "(?:\\[\\[[^\\]]+\\]\\]|\\[[^\\]]+\\]\\([^\\n]+\\)|[^\\n]*?)";
         const sourceSuffix = `(?:\\s*\u2014\u2014\\s*${source})?`;
         let pattern = "^\\s*", last = 0;
-        const literal = (text) => escapeRe2(text).replace(/\s+/g, "\\s+");
+        const literal = (text2) => escapeRe2(text2).replace(/\s+/g, "\\s+");
         let match = tokenRe.exec(templateLine);
         while (match) {
           pattern += literal(templateLine.slice(last, match.index));
@@ -6033,11 +6445,14 @@ ${line}`);
       if (!line) return "";
       return line.replace(/^>\s*/, "").replace(/\s*——\s*(?:\[\[[^\]]*\]\]|\[[^\]]*\]\([^\n]+\))\s*$/, "").trim();
     }
+    occurrenceValues(vars) {
+      const source = textValue2(vars.source);
+      return { ...vars, source, sourceSuffix: source ? ` \u2014\u2014 ${source}` : "" };
+    }
     insertOccurrence(data, vars) {
       const definition = this.occurrenceTemplateDefinition();
       if (!definition) return data;
-      const source = textValue2(vars.source);
-      const values = { ...vars, source, sourceSuffix: source ? ` \u2014\u2014 ${source}` : "" };
+      const values = this.occurrenceValues(vars);
       const item = renderOccurrenceContent(definition.item, values).trim();
       if (!item) return data;
       if (definition.heading) {
@@ -6057,21 +6472,21 @@ ${line}`);
     }
     // 批注写进词条笔记；Obsidian 卡片还可同时把图片保存为仓库附件并插入引用。
     async bridgeAnnotate(payload) {
-      const text = textValue2(payload.note ?? payload.text).trim().replace(/\r?\n+/g, " ");
+      const text2 = textValue2(payload.note ?? payload.text).trim().replace(/\r?\n+/g, " ");
       const image = typeof File !== "undefined" && payload.image instanceof File && payload.image.type.startsWith("image/") ? payload.image : null;
-      if (!text && !image) return { ok: false, error: "empty-note" };
-      const key = this.resolveIndexKey(textValue2(payload.key ?? payload.word).trim());
-      const e = this.index.get(key);
+      if (!text2 && !image) return { ok: false, error: "empty-note" };
+      const key2 = this.resolveIndexKey(textValue2(payload.key ?? payload.word).trim());
+      const e = this.index.get(key2);
       if (!e || !e.file) return { ok: false, error: "not-found" };
       if (e.inline) return { ok: false, error: "inline-readonly" };
       try {
         const imageFile = image ? await saveAnnotationImage2(this.app, this.settings, e.file, image) : null;
-        const content = [text ? `> ${text}` : "", imageFile ? `![[${imageFile.path}]]` : ""].filter(Boolean).join("\n\n");
+        const content = [text2 ? `> ${text2}` : "", imageFile ? `![[${imageFile.path}]]` : ""].filter(Boolean).join("\n\n");
         const apply = (data) => this.insertUnderHeading(data, this.annotationHeadingLine(), content, ["\u6279\u6CE8"]);
         if (this.app.vault.process) await this.app.vault.process(e.file, apply);
         else await this.app.vault.modify(e.file, apply(await this.app.vault.cachedRead(e.file)));
         this._occCache.clear();
-        return { ok: true, key, file: e.file.path };
+        return { ok: true, key: key2, file: e.file.path };
       } catch (err) {
         return { ok: false, error: errorMessage(err) };
       }
@@ -6095,14 +6510,14 @@ ${line}`);
     // 把已有词移动到另一个词典文件夹。默认只移动文件(正文/批注/出处全保留);
     // 但若该词笔记是空骨架且目标词典有自己的模板,则顺手重套模板——并把批注小节内容迁移过去。
     async bridgeMoveWord(payload) {
-      const key = this.resolveIndexKey(textValue2(payload.key ?? payload.word).trim());
+      const key2 = this.resolveIndexKey(textValue2(payload.key ?? payload.word).trim());
       const folder = this.normalizeFolder(textValue2(payload.folder));
-      const e = this.index.get(key);
+      const e = this.index.get(key2);
       if (!e || !e.file) return { ok: false, error: "not-found" };
       if (e.inline) return { ok: false, error: "inline-readonly" };
       if (folder && !this.dictFolders().includes(folder)) return { ok: false, error: "bad-folder" };
       const target = (folder ? folder + "/" : "") + e.file.name;
-      if (target === e.file.path) return { ok: true, key, file: e.file.path, moved: false };
+      if (target === e.file.path) return { ok: true, key: key2, file: e.file.path, moved: false };
       if (this.app.vault.getAbstractFileByPath(target)) return { ok: false, error: "exists" };
       try {
         let oldContent = "";
@@ -6123,14 +6538,14 @@ ${line}`);
           let nc = (oldFm ? oldFm.replace(/\s*$/, "\n") : "") + (oldFm ? "\n" : "") + tplBody;
           if (annot) nc = this.insertUnderHeading(nc, this.annotationHeadingLine(), annot, ["\u6279\u6CE8"]);
           const fileNow = this.app.vault.getAbstractFileByPath(target);
-          if (fileNow instanceof TFile10) {
+          if (fileNow instanceof TFile11) {
             if (this.app.vault.process) await this.app.vault.process(fileNow, () => nc);
             else await this.app.vault.modify(fileNow, nc);
             reTemplated = true;
           }
         }
         await this.rebuildIndex(false);
-        return { ok: true, key, file: target, folder, moved: true, reTemplated };
+        return { ok: true, key: key2, file: target, folder, moved: true, reTemplated };
       } catch (err) {
         return { ok: false, error: errorMessage(err) };
       }
@@ -6143,9 +6558,9 @@ ${line}`);
       const words = [];
       const dictionaries = this.settings.dicts || [];
       const membership = resolveDictionaries(this.app, dictionaries, (file) => this.getTags(file), [...new Map([...this.index.values()].map((entry) => [entry.file.path, entry.file])).values()]);
-      for (const [key, e] of this.index) {
+      for (const [key2, e] of this.index) {
         if (e.archived || e.retired) continue;
-        words.push({ key, word: e.display, alias: !!e.isAlias, inline: !!e.inline, tags: [...e.tags || []], file: e.file && e.file.path, dictionaries: (membership.byFile.get(e.file.path) || []).map(dictionaryId), color: this.colorForEntry(e), opacity: this.highlightAlphaForEntry(e), visible: this.highlightVisibleForEntry(e, false), wstyle: this.styleKindForEntry(e) });
+        words.push({ key: key2, word: e.display, alias: !!e.isAlias, inline: !!e.inline, tags: [...e.tags || []], file: e.file && e.file.path, dictionaries: (membership.byFile.get(e.file.path) || []).map(dictionaryId), color: this.colorForEntry(e), opacity: this.highlightAlphaForEntry(e), visible: this.highlightVisibleForEntry(e, false), wstyle: this.styleKindForEntry(e) });
       }
       return {
         ok: true,
@@ -6166,7 +6581,8 @@ ${line}`);
           popoverMaxHeight: this.settings.popoverMaxHeight,
           popoverFontSize: this.settings.popoverFontSize,
           hoverDelayMs: this.settings.hoverDelayMs,
-          selectionPillOrder: this.settings.selectionPillOrder
+          selectionPillOrder: this.settings.selectionPillOrder,
+          supportsDesktopSource: true
         }
       };
     }
@@ -6174,14 +6590,12 @@ ${line}`);
   }
   const { constructor: _constructor, ...descriptors } = Object.getOwnPropertyDescriptors(BridgeApi.prototype);
   return {
-    ...createBridgeRenderApi({ TFile: TFile10, Component: Component8, recentReviewDates: recentReviewDates2, escapeRe: escapeRe2, renderLexisMarkdown: renderLexisMarkdown2, finishRenderMath: finishRenderMath2, escHtml, vaultImageDataUrl: vaultImageDataUrl2 }),
+    ...createBridgeRenderApi({ TFile: TFile11, Component: Component9, recentReviewDates: recentReviewDates2, escapeRe: escapeRe2, renderLexisMarkdown: renderLexisMarkdown2, finishRenderMath: finishRenderMath2, escHtml, vaultImageDataUrl: vaultImageDataUrl2 }),
     ...descriptors
   };
 }
 
 // src/highlight-engine.ts
-var import_view = require("@codemirror/view");
-var import_state = require("@codemirror/state");
 var obsidian2 = __toESM(require("obsidian"));
 
 // src/reading-highlights.ts
@@ -6204,8 +6618,8 @@ function resolveEntryColorToken(token, entries) {
   const value = String(token || "").trim();
   if (!value) return "";
   if (HEX_COLOR.test(value)) return value;
-  const key = value.toLowerCase();
-  const entry = (entries || []).find((item) => String(item?.name || "").split(/\s*\/\s*/).some((name) => name.trim().toLowerCase() === key));
+  const key2 = value.toLowerCase();
+  const entry = (entries || []).find((item) => String(item?.name || "").split(/\s*\/\s*/).some((name) => name.trim().toLowerCase() === key2));
   const color = String(entry?.color || "").trim();
   return HEX_COLOR.test(color) ? color : "";
 }
@@ -6217,12 +6631,12 @@ function collectInlineColorTokenUsages(entries) {
   const usages = /* @__PURE__ */ new Map();
   for (const entry of entries) {
     const token = String(entry.colorToken || "").trim();
-    const key = token.normalize("NFKC").toLowerCase();
-    if (!key) continue;
-    const usage = usages.get(key) || { token, count: 0, files: /* @__PURE__ */ new Set() };
+    const key2 = token.normalize("NFKC").toLowerCase();
+    if (!key2) continue;
+    const usage = usages.get(key2) || { token, count: 0, files: /* @__PURE__ */ new Set() };
     usage.count++;
     if (entry.file?.path) usage.files.add(entry.file.path);
-    usages.set(key, usage);
+    usages.set(key2, usage);
   }
   return [...usages.values()].map(({ token, count, files }) => ({ token, count, fileCount: files.size }));
 }
@@ -6247,15 +6661,358 @@ function createEntryIndex(dictionaries, scopes) {
   return {
     index,
     add: (entry) => {
-      const key = entry.display.toLowerCase();
-      const existing = index.get(key);
-      if (!existing || compare(entry, existing) < 0) index.set(key, entry);
+      const key2 = entry.display.toLowerCase();
+      const existing = index.get(key2);
+      if (!existing || compare(entry, existing) < 0) index.set(key2, entry);
+    }
+  };
+}
+
+// src/note-review-storage.ts
+var number = (value) => typeof value === "number" && Number.isFinite(value) ? value : null;
+var text = (value) => typeof value === "string" ? value : null;
+var owns = (records, key2) => Object.prototype.hasOwnProperty.call(records, key2);
+function legacyNoteSchedule(frontmatter = {}) {
+  return {
+    s: number(frontmatter["lexis-s"]),
+    d: number(frontmatter["lexis-d"]),
+    due: text(frontmatter["lexis-due"]),
+    last: text(frontmatter["lexis-last"]),
+    reps: number(frontmatter["lexis-reps"]),
+    lapses: number(frontmatter["lexis-lapses"])
+  };
+}
+function noteSchedule(settings, path, legacy) {
+  const schedules = settings.noteCardStates;
+  return schedules && owns(schedules, path) ? schedules[path] : legacyNoteSchedule(legacy);
+}
+async function saveNoteSchedule(host, path, value) {
+  const records = host.settings.noteCardStates ||= {};
+  const prior = records[path];
+  const { history: _history, ...schedule } = value;
+  records[path] = schedule;
+  try {
+    await host.saveSettings();
+  } catch (error) {
+    const current = host.settings.noteCardStates;
+    if (current[path] === schedule) {
+      if (prior) current[path] = prior;
+      else delete current[path];
+    }
+    throw error;
+  }
+  host.scheduleRebuild?.();
+}
+function renameNoteSchedule(settings, oldPath, newPath) {
+  const records = settings.noteCardStates;
+  if (!records || oldPath === newPath || !owns(records, oldPath)) return false;
+  if (owns(records, newPath)) return false;
+  records[newPath] = records[oldPath];
+  delete records[oldPath];
+  return true;
+}
+async function copyLegacyNoteSchedules(host) {
+  const records = host.settings.noteCardStates ||= {};
+  const copied = /* @__PURE__ */ new Map();
+  for (const file of host.app.vault.getMarkdownFiles()) {
+    if (owns(records, file.path)) continue;
+    const schedule = legacyNoteSchedule(host.app.metadataCache.getFileCache(file)?.frontmatter);
+    if (schedule.s == null || schedule.s <= 0) continue;
+    records[file.path] = schedule;
+    copied.set(file.path, schedule);
+  }
+  if (!copied.size) return 0;
+  try {
+    await host.saveSettings();
+  } catch (error) {
+    for (const [path, value] of copied) if (host.settings.noteCardStates[path] === value) delete host.settings.noteCardStates[path];
+    throw error;
+  }
+  host.scheduleRebuild?.();
+  return copied.size;
+}
+function noteScheduleForFile(host, file) {
+  return noteSchedule(host.settings, file.path, host.app.metadataCache.getFileCache(file)?.frontmatter);
+}
+
+// src/term-matcher.ts
+var EAST_ASIAN2 = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+function isAsciiWordCode(code) {
+  return code >= 48 && code <= 57 || code >= 65 && code <= 90 || code >= 97 && code <= 122 || code === 95;
+}
+function isHorizontalSpaceCode(code) {
+  return code === 32 || code === 9 || code === 160 || code === 12288;
+}
+function isEastAsianChar(char, code) {
+  return code >= 11904 && EAST_ASIAN2.test(char);
+}
+function isMixedBoundary(leftChar, leftCode, rightChar, rightCode) {
+  if (!leftChar || !rightChar) return false;
+  return isAsciiWordCode(leftCode) && isEastAsianChar(rightChar, rightCode) || isEastAsianChar(leftChar, leftCode) && isAsciiWordCode(rightCode);
+}
+function isPureAscii(text2) {
+  for (let i = 0; i < text2.length; i++) {
+    if (text2.charCodeAt(i) >= 128) return false;
+  }
+  return true;
+}
+function normalizeText(text2) {
+  if (!text2) return { text: "", starts: null, ends: null };
+  if (isPureAscii(text2)) {
+    return { text: text2.toLowerCase(), starts: null, ends: null };
+  }
+  const length = text2.length;
+  let startsBuf = new Int32Array(length + 16);
+  let endsBuf = new Int32Array(length + 16);
+  const ensureCapacity = (needed) => {
+    if (needed <= startsBuf.length) return;
+    const nextSize = Math.max(needed, startsBuf.length * 2);
+    const nextStarts = new Int32Array(nextSize);
+    const nextEnds = new Int32Array(nextSize);
+    nextStarts.set(startsBuf);
+    nextEnds.set(endsBuf);
+    startsBuf = nextStarts;
+    endsBuf = nextEnds;
+  };
+  let out = "";
+  let outLen = 0;
+  let prevChar = "";
+  let prevCode = 0;
+  let index = 0;
+  while (index < length) {
+    const code = text2.charCodeAt(index);
+    if (isHorizontalSpaceCode(code)) {
+      let end = index + 1;
+      while (end < length && isHorizontalSpaceCode(text2.charCodeAt(end))) end++;
+      let nextChar = "";
+      let nextCode = 0;
+      if (end < length) {
+        nextCode = text2.codePointAt(end) || 0;
+        nextChar = text2.slice(end, end + (nextCode > 65535 ? 2 : 1));
+      }
+      if (!isMixedBoundary(prevChar, prevCode, nextChar, nextCode)) {
+        ensureCapacity(outLen + (end - index));
+        for (let k = index; k < end; k++) {
+          startsBuf[outLen] = k;
+          endsBuf[outLen] = k + 1;
+          outLen++;
+        }
+        out += text2.slice(index, end);
+      }
+      index = end;
+      continue;
+    }
+    const cp = text2.codePointAt(index) || code;
+    const step = cp > 65535 ? 2 : 1;
+    const raw = step === 1 ? text2[index] : text2.slice(index, index + 2);
+    const lower = raw.toLowerCase();
+    ensureCapacity(outLen + lower.length);
+    for (let k = 0; k < lower.length; k++) {
+      startsBuf[outLen] = index;
+      endsBuf[outLen] = index + step;
+      outLen++;
+    }
+    out += lower;
+    prevChar = raw;
+    prevCode = cp;
+    index += step;
+  }
+  return {
+    text: out,
+    starts: startsBuf.subarray(0, outLen),
+    ends: endsBuf.subarray(0, outLen)
+  };
+}
+function normalizePattern(key2) {
+  return normalizeText(key2).text;
+}
+var EMPTY_MATCHER = {
+  size: 0,
+  maxLength: 0,
+  test: () => false,
+  findMatches: () => [],
+  findAllMatches: () => []
+};
+function createTermMatcher(keys) {
+  const transitions = [/* @__PURE__ */ new Map()];
+  const outputs = [-1];
+  const patternKeys = [];
+  const patternLens = [];
+  const patternFlags = [];
+  let maxLength = 0;
+  for (const raw of keys) {
+    const canonical = String(raw || "").toLowerCase();
+    if (!canonical) continue;
+    const normalized3 = normalizePattern(canonical);
+    if (!normalized3) continue;
+    let node = 0;
+    for (let i = 0; i < normalized3.length; i++) {
+      const code = normalized3.charCodeAt(i);
+      let next = transitions[node].get(code);
+      if (next === void 0) {
+        next = transitions.length;
+        transitions[node].set(code, next);
+        transitions.push(/* @__PURE__ */ new Map());
+        outputs.push(-1);
+      }
+      node = next;
+    }
+    if (outputs[node] !== -1) continue;
+    const patternId = patternKeys.length;
+    const leftBound = isAsciiWordCode(canonical.charCodeAt(0)) ? 1 : 0;
+    const rightBound = isAsciiWordCode(canonical.charCodeAt(canonical.length - 1)) ? 2 : 0;
+    outputs[node] = patternId;
+    patternKeys.push(canonical);
+    patternLens.push(normalized3.length);
+    patternFlags.push(leftBound | rightBound);
+    if (canonical.length > maxLength) maxLength = canonical.length;
+    if (normalized3.length > maxLength) maxLength = normalized3.length;
+  }
+  const patternCount = patternKeys.length;
+  if (!patternCount) return EMPTY_MATCHER;
+  const nodeCount = transitions.length;
+  const fail = new Int32Array(nodeCount);
+  const dictLink = new Int32Array(nodeCount).fill(-1);
+  const outputArr = Int32Array.from(outputs);
+  const lenArr = Int32Array.from(patternLens);
+  const flagArr = Uint8Array.from(patternFlags);
+  const rootAscii = new Int32Array(128);
+  const queue = new Int32Array(nodeCount);
+  let head = 0;
+  let tail = 0;
+  for (const [code, child] of transitions[0]) {
+    if (code < 128) rootAscii[code] = child;
+    fail[child] = 0;
+    queue[tail++] = child;
+  }
+  while (head < tail) {
+    const current = queue[head++];
+    for (const [code, child] of transitions[current]) {
+      let state = fail[current];
+      while (state !== 0 && !transitions[state].has(code)) {
+        state = fail[state];
+      }
+      const fallback = state === 0 ? code < 128 ? rootAscii[code] : transitions[0].get(code) ?? 0 : transitions[state].get(code) ?? 0;
+      fail[child] = fallback;
+      dictLink[child] = outputArr[fallback] !== -1 ? fallback : dictLink[fallback];
+      queue[tail++] = child;
+    }
+  }
+  function stepState(state, code) {
+    while (state !== 0) {
+      const next = transitions[state].get(code);
+      if (next !== void 0) return next;
+      state = fail[state];
+    }
+    return code < 128 ? rootAscii[code] : transitions[0].get(code) ?? 0;
+  }
+  function boundariesValid(text2, start, end, flags) {
+    if (flags & 1 && start > 0 && isAsciiWordCode(text2.charCodeAt(start - 1))) return false;
+    if (flags & 2 && end < text2.length && isAsciiWordCode(text2.charCodeAt(end))) return false;
+    return true;
+  }
+  function scan(text2, stopOnFirst) {
+    const stream = normalizeText(text2);
+    const norm = stream.text;
+    const starts = stream.starts;
+    const ends = stream.ends;
+    const found = [];
+    let state = 0;
+    for (let i = 0; i < norm.length; i++) {
+      state = stepState(state, norm.charCodeAt(i));
+      let hit = outputArr[state] !== -1 ? state : dictLink[state];
+      while (hit !== -1) {
+        const patternId = outputArr[hit];
+        const normStart = i - lenArr[patternId] + 1;
+        const origStart = starts ? starts[normStart] : normStart;
+        const origEnd = ends ? ends[i] : i + 1;
+        if (boundariesValid(text2, origStart, origEnd, flagArr[patternId])) {
+          found.push({ start: origStart, end: origEnd, key: patternKeys[patternId] });
+          if (stopOnFirst) return found;
+        }
+        hit = dictLink[hit];
+      }
+    }
+    return found;
+  }
+  return {
+    size: patternCount,
+    maxLength,
+    test(text2) {
+      if (!text2) return false;
+      return scan(text2, true).length > 0;
+    },
+    findAllMatches(text2) {
+      if (!text2) return [];
+      return scan(text2, false);
+    },
+    findMatches(text2) {
+      if (!text2) return [];
+      const candidates = scan(text2, false);
+      if (candidates.length <= 1) return candidates;
+      candidates.sort((left, right) => left.start - right.start || right.end - right.start - (left.end - left.start));
+      const selected = [];
+      let cursor = 0;
+      for (const match of candidates) {
+        if (match.start < cursor) continue;
+        selected.push(match);
+        cursor = match.end;
+      }
+      return selected;
     }
   };
 }
 
 // src/highlight-index.ts
-function createHighlightIndex({ Notice: Notice21, boundedSource: boundedSource2, compactMixedScriptSpacing: compactMixedScriptSpacing2, todayStr }) {
+function normalizeLinkTargetKey(link) {
+  return String(link || "").split("#")[0].split("|")[0].trim().replace(/\.md$/i, "").toLowerCase();
+}
+function tagsFromMetadata(cache) {
+  const tags = /* @__PURE__ */ new Set();
+  const frontmatter = cache?.frontmatter;
+  if (frontmatter) {
+    const raw = frontmatter.tags ?? frontmatter.tag ?? [];
+    const values = typeof raw === "string" ? raw.split(/[,，;；\s]+/) : Array.isArray(raw) ? raw : [raw];
+    for (const value of values) {
+      const tag = typeof value === "string" || typeof value === "number" ? String(value).trim().replace(/^#/, "") : "";
+      if (tag && tag.toLowerCase() !== "null") tags.add(tag.toLowerCase());
+    }
+  }
+  if (cache?.tags) {
+    for (const item of cache.tags) {
+      const tag = (item.tag || "").replace(/^#/, "");
+      if (tag) tags.add(tag.toLowerCase());
+    }
+  }
+  return tags;
+}
+function aliasesFromMetadata(cache, aliasSources) {
+  const frontmatter = cache?.frontmatter;
+  if (!frontmatter) return [];
+  const extra = (aliasSources || "").split(/[,，\s]+/).map((value) => value.trim()).filter(Boolean);
+  const sources2 = [.../* @__PURE__ */ new Set(["aliases", "alias", ...extra])];
+  const seen = /* @__PURE__ */ new Set();
+  const results = [];
+  for (const source of sources2) {
+    const raw = frontmatter[source];
+    if (raw == null || raw === "") continue;
+    const values = typeof raw === "string" ? raw.split(/[,，;；]/) : Array.isArray(raw) ? raw : [raw];
+    for (const value of values) {
+      const alias = typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
+      if (!alias || alias.toLowerCase() === "null" || seen.has(alias)) continue;
+      seen.add(alias);
+      results.push(alias);
+    }
+  }
+  return results;
+}
+function isInlineMetadata(cache, tags) {
+  const frontmatter = cache?.frontmatter || {};
+  const marker = frontmatter["lexis-inline"];
+  if (marker === true || marker === 1 || typeof marker === "string" && /^(true|yes|1)$/i.test(marker)) return true;
+  return (tags || tagsFromMetadata(cache)).has("lexis-inline");
+}
+function createHighlightIndex({ Notice: Notice22, boundedSource: boundedSource2, compactMixedScriptSpacing: compactMixedScriptSpacing2, todayStr }) {
   class HighlightIndex {
     normalizeFolder(path) {
       return (path || "").trim().replace(/^\/+|\/+$/g, "");
@@ -6266,13 +7023,38 @@ function createHighlightIndex({ Notice: Notice21, boundedSource: boundedSource2,
     selfKeysFor(path) {
       return this._selfKeysByPath && this._selfKeysByPath.get(path) || null;
     }
+    vocabFingerprint(file, cache, tags) {
+      const frontmatter = cache?.frontmatter || {};
+      const aliases = this.settings.includeAliases ? aliasesFromMetadata(cache, this.settings.aliasSources) : [];
+      const schedule = noteSchedule(this.settings, file.path, frontmatter);
+      return JSON.stringify([
+        file.basename,
+        aliases,
+        [...tags].sort(),
+        frontmatter["lexis-status"] ?? "",
+        !!frontmatter["lexis-pinned"],
+        typeof frontmatter["lexis-color"] === "string" ? frontmatter["lexis-color"].trim() : "",
+        schedule.s ?? null,
+        schedule.due ?? null
+      ]);
+    }
     maybeRebuild(file, oldPath) {
       const path = file?.path || "";
       this._occCache.clear();
+      if (file?.extension === "md") this.occurrenceSearch?.invalidateFile?.(file.path);
+      if (oldPath && /\.md$/i.test(oldPath)) this.occurrenceSearch?.invalidateFile?.(oldPath);
       if (file?.extension === "pdf") this.occurrenceSearch?.invalidatePdf(file.path);
       if (oldPath && /\.pdf$/i.test(oldPath)) this.occurrenceSearch?.invalidatePdf(oldPath);
+      if (path) {
+        this.bridgeCardCache?.invalidate(path);
+        this.relationGraph?.invalidate(path);
+      }
+      if (oldPath) {
+        this.bridgeCardCache?.invalidate(oldPath);
+        this.relationGraph?.invalidate(oldPath);
+      }
       if (oldPath && path) {
-        let reviewChanged = false;
+        let reviewChanged = renameNoteSchedule(this.settings, oldPath, path);
         if (this.settings.reviewHistory?.[oldPath]) {
           this.settings.reviewHistory[path] = this.settings.reviewHistory[oldPath];
           delete this.settings.reviewHistory[oldPath];
@@ -6289,17 +7071,78 @@ function createHighlightIndex({ Notice: Notice21, boundedSource: boundedSource2,
             reviewChanged = true;
           }
           if (event.type === "note" && event.memberKeys.includes(oldPath)) {
-            event.memberKeys = event.memberKeys.map((key) => key === oldPath ? path : key);
+            event.memberKeys = event.memberKeys.map((key2) => key2 === oldPath ? path : key2);
             event.label = file?.basename || event.label;
             reviewChanged = true;
           }
         }
         if (reviewChanged) void this.saveSettings();
       }
+      if (!file || file.extension !== "md") {
+        if (oldPath && (this.inFolderScope(oldPath) || this.vocabPaths.has(oldPath) || this.inlineSourcePaths?.has(oldPath))) {
+          this.scheduleRebuild();
+        }
+        return;
+      }
       const sources2 = (this.settings.dicts || []).flatMap(dictionarySources);
-      const tags = file?.extension === "md" && sources2.some((source) => source.kind === "tag") ? this.getTags(file) : void 0;
-      const matchesSource = file?.extension === "md" && sources2.some((source) => source.kind === "links" || dictionarySourceScore(source, path, tags) > 0);
-      if (matchesSource || this.vocabPaths.has(path) || this.isInlineSourceFile(file) || this.inlineSourcePaths?.has(path) || oldPath && (this.inFolderScope(oldPath) || this.vocabPaths.has(oldPath) || this.inlineSourcePaths?.has(oldPath))) this.scheduleRebuild();
+      const hasLinksSource = sources2.some((source) => source.kind === "links");
+      const hasTagSource = sources2.some((source) => source.kind === "tag");
+      const isHub = hasLinksSource && (!this._hubPaths || this._hubPaths.has(path.normalize("NFC")));
+      const wasVocab = this.vocabPaths.has(path);
+      const wasInline = !!this.inlineSourcePaths?.has(path);
+      const stillExists = this.app.vault.getFileByPath ? this.app.vault.getFileByPath(path) === file : true;
+      let cacheLoaded = false;
+      let cache;
+      let tags;
+      const readCache = () => {
+        if (!cacheLoaded) {
+          cacheLoaded = true;
+          cache = this.app.metadataCache.getFileCache(file);
+        }
+        return cache;
+      };
+      const readTags = () => {
+        if (!tags) tags = tagsFromMetadata(readCache());
+        return tags;
+      };
+      if (!oldPath && stillExists && wasVocab && !wasInline && !isHub && this._vocabSignatures?.has(path)) {
+        const currentCache = readCache();
+        const currentTags = readTags();
+        const becameInline = !!(this.settings.inlineEntriesEnabled && isInlineMetadata(currentCache, currentTags));
+        if (!becameInline && this._vocabSignatures.get(path) === this.vocabFingerprint(file, currentCache, currentTags)) {
+          return;
+        }
+        this.scheduleRebuild();
+        return;
+      }
+      if (isHub || wasVocab || wasInline || oldPath && (this.inFolderScope(oldPath) || this.vocabPaths.has(oldPath) || this.inlineSourcePaths?.has(oldPath))) {
+        this.scheduleRebuild();
+        return;
+      }
+      const directFolderOrFile = sources2.some((source) => (source.kind === "folder" || source.kind === "file") && dictionarySourceScore(source, path) > 0);
+      if (directFolderOrFile) {
+        this.scheduleRebuild();
+        return;
+      }
+      if (hasTagSource && sources2.some((source) => source.kind === "tag" && dictionarySourceScore(source, path, readTags()) > 0)) {
+        this.scheduleRebuild();
+        return;
+      }
+      if (hasLinksSource && this._unresolvedLinkTargets?.size) {
+        const baseKey = file.basename.toLowerCase();
+        const pathKey = path.replace(/\.md$/i, "").toLowerCase();
+        if (this._unresolvedLinkTargets.has(baseKey) || this._unresolvedLinkTargets.has(pathKey)) {
+          this.scheduleRebuild();
+          return;
+        }
+        if (this.settings.includeAliases && aliasesFromMetadata(readCache(), this.settings.aliasSources).some((alias) => this._unresolvedLinkTargets?.has(alias.toLowerCase()))) {
+          this.scheduleRebuild();
+          return;
+        }
+      }
+      if (this.settings.inlineEntriesEnabled && isInlineMetadata(readCache())) {
+        this.scheduleRebuild();
+      }
     }
     scheduleRebuild() {
       window.clearTimeout(this._rebuildTimer);
@@ -6315,10 +7158,7 @@ function createHighlightIndex({ Notice: Notice21, boundedSource: boundedSource2,
     }
     isInlineSourceFile(file) {
       if (!this.settings.inlineEntriesEnabled || !file?.path) return false;
-      const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter || {};
-      const marker = frontmatter["lexis-inline"];
-      if (marker === true || marker === 1 || typeof marker === "string" && /^(true|yes|1)$/i.test(marker)) return true;
-      return this.getTags(file).has("lexis-inline");
+      return isInlineMetadata(this.app.metadataCache.getFileCache(file));
     }
     parseInlineEntries(content, file) {
       return parseInlineEntries(content, file, {
@@ -6327,75 +7167,67 @@ function createHighlightIndex({ Notice: Notice21, boundedSource: boundedSource2,
       });
     }
     extractAliases(file) {
-      const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter;
-      if (!frontmatter) return [];
-      const extra = (this.settings.aliasSources || "").split(/[,，\s]+/).map((value) => value.trim()).filter(Boolean);
-      const sources2 = [.../* @__PURE__ */ new Set(["aliases", "alias", ...extra])];
-      const seen = /* @__PURE__ */ new Set();
-      const results = [];
-      for (const source of sources2) {
-        const raw = frontmatter[source];
-        if (raw == null || raw === "") continue;
-        const values = typeof raw === "string" ? raw.split(/[,，;；]/) : Array.isArray(raw) ? raw : [raw];
-        for (const value of values) {
-          const alias = typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
-          if (!alias || alias.toLowerCase() === "null" || seen.has(alias)) continue;
-          seen.add(alias);
-          results.push(alias);
-        }
-      }
-      return results;
+      return aliasesFromMetadata(this.app.metadataCache.getFileCache(file), this.settings.aliasSources);
     }
     getTags(file) {
-      const cache = this.app.metadataCache.getFileCache(file);
-      const tags = /* @__PURE__ */ new Set();
-      const frontmatter = cache?.frontmatter;
-      if (frontmatter) {
-        const raw = frontmatter.tags ?? frontmatter.tag ?? [];
-        const values = typeof raw === "string" ? raw.split(/[,，;；\s]+/) : Array.isArray(raw) ? raw : [raw];
-        for (const value of values) {
-          const tag = typeof value === "string" || typeof value === "number" ? String(value).trim().replace(/^#/, "") : "";
-          if (tag && tag.toLowerCase() !== "null") tags.add(tag.toLowerCase());
-        }
-      }
-      if (cache?.tags) for (const item of cache.tags) {
-        const tag = (item.tag || "").replace(/^#/, "");
-        if (tag) tags.add(tag.toLowerCase());
-      }
-      return tags;
+      return tagsFromMetadata(this.app.metadataCache.getFileCache(file));
     }
     async rebuildIndex(notify) {
       this._dictionaryScopes = null;
       const buildId = (this._indexBuildId || 0) + 1;
       this._indexBuildId = buildId;
       const selfKeysByPath = /* @__PURE__ */ new Map();
+      const vocabSignatures = /* @__PURE__ */ new Map();
+      const hubPaths = /* @__PURE__ */ new Set();
+      const unresolvedLinkTargets = /* @__PURE__ */ new Set();
       const today = todayStr();
       let words = 0, aliases = 0, inlineEntries = 0, due = 0;
       const categoryOccurrences = /* @__PURE__ */ new Map();
       const scopes = this.dictionaryScopes();
       const { index, add } = createEntryIndex(this.settings.dicts || [], scopes);
+      for (const dict of this.settings.dicts || []) {
+        for (const source of dictionarySources(dict)) {
+          if (source.kind !== "links") continue;
+          const hubPath = sourcePath(source.value);
+          hubPaths.add(hubPath);
+          const hubFile = this.app.vault.getFileByPath?.(hubPath);
+          if (!hubFile) continue;
+          const links = this.app.metadataCache.getFileCache(hubFile)?.links || [];
+          for (const link of links) {
+            const resolved = this.app.metadataCache.getFirstLinkpathDest(link.link, hubFile.path);
+            if (!resolved) {
+              const targetKey = normalizeLinkTargetKey(link.link);
+              if (targetKey) unresolvedLinkTargets.add(targetKey);
+            }
+          }
+        }
+      }
       const files = scopes.files.filter((file) => scopes.byFile.has(file.path));
       const vocabPaths = new Set(files.map((file) => file.path));
       for (const file of files) {
-        const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter || {};
-        const tags = this.getTags(file);
+        const cache = this.app.metadataCache.getFileCache(file);
+        const frontmatter = cache?.frontmatter || {};
+        const tags = tagsFromMetadata(cache);
         const display = file.basename;
-        const key = display.toLowerCase();
-        const own = /* @__PURE__ */ new Set([key]);
+        const key2 = display.toLowerCase();
+        const own = /* @__PURE__ */ new Set([key2]);
         const archived = frontmatter["lexis-status"] === "archived";
         const retired = frontmatter["lexis-status"] === "retired";
         const pinned = !!frontmatter["lexis-pinned"];
         const colorToken = typeof frontmatter["lexis-color"] === "string" ? frontmatter["lexis-color"].trim() : "";
-        const stability = Number(frontmatter["lexis-s"]);
-        const cardS = frontmatter["lexis-s"] == null || isNaN(stability) ? null : stability;
+        const schedule = noteSchedule(this.settings, file.path, frontmatter);
+        const cardS = schedule.s ?? null;
         add({ display, file, isAlias: false, tags, archived, retired, pinned, cardS, colorToken });
-        if (this.settings.includeAliases) for (const alias of this.extractAliases(file)) {
-          const aliasKey = alias.toLowerCase();
-          own.add(aliasKey);
-          add({ display: alias, file, isAlias: true, tags, archived, retired, pinned, cardS, colorToken });
+        if (this.settings.includeAliases) {
+          for (const alias of aliasesFromMetadata(cache, this.settings.aliasSources)) {
+            const aliasKey = alias.toLowerCase();
+            own.add(aliasKey);
+            add({ display: alias, file, isAlias: true, tags, archived, retired, pinned, cardS, colorToken });
+          }
         }
         selfKeysByPath.set(file.path, own);
-        if (!archived && !retired && (frontmatter["lexis-s"] == null || !frontmatter["lexis-due"] || String(frontmatter["lexis-due"]).slice(0, 10) <= today)) due++;
+        vocabSignatures.set(file.path, this.vocabFingerprint(file, cache, tags));
+        if (!archived && !retired && (schedule.s == null || !schedule.due || schedule.due.slice(0, 10) <= today)) due++;
       }
       const inlineFiles = scopes.files.filter((file) => this.isInlineSourceFile(file));
       const inlineSourcePaths = new Set(inlineFiles.map((file) => file.path));
@@ -6411,8 +7243,8 @@ function createHighlightIndex({ Notice: Notice21, boundedSource: boundedSource2,
       for (const entries of parsed) {
         const own = new Set(entries.length ? selfKeysByPath.get(entries[0].file.path) : []);
         for (const entry of entries) {
-          const key = entry.display.toLowerCase();
-          own.add(key);
+          const key2 = entry.display.toLowerCase();
+          own.add(key2);
           const heading = inlineClassificationHeading(entry, this.settings.inlineHeadingLevel);
           entry.category = heading?.name || "";
           entry.categoryPath = inlineClassificationPath(entry, this.settings.inlineHeadingLevel).map(({ name }) => name);
@@ -6423,16 +7255,21 @@ function createHighlightIndex({ Notice: Notice21, boundedSource: boundedSource2,
             categoryOccurrences.set(id, node);
           }
           add(entry);
-          if (this.settings.includeAliases) for (const alias of entry.aliases || []) {
-            const aliasKey = alias.toLowerCase();
-            own.add(aliasKey);
-            add({ ...entry, display: alias, canonical: entry.display, isAlias: true });
+          if (this.settings.includeAliases) {
+            for (const alias of entry.aliases || []) {
+              const aliasKey = alias.toLowerCase();
+              own.add(aliasKey);
+              add({ ...entry, display: alias, canonical: entry.display, isAlias: true });
+            }
           }
         }
         if (entries.length) selfKeysByPath.set(entries[0].file.path, own);
       }
       this.vocabPaths = vocabPaths;
       this.inlineSourcePaths = inlineSourcePaths;
+      this._hubPaths = hubPaths;
+      this._unresolvedLinkTargets = unresolvedLinkTargets;
+      this._vocabSignatures = vocabSignatures;
       const legacyRank = new Map((this.settings.inlineCategoryOrder || []).map((name, rank) => [name, rank]));
       this.inlineCategoryOccurrences = [...categoryOccurrences.values()].sort((left, right) => {
         const leftRank = legacyRank.get(left.name) ?? Number.MAX_SAFE_INTEGER;
@@ -6459,6 +7296,7 @@ function createHighlightIndex({ Notice: Notice21, boundedSource: boundedSource2,
       }
       this.stats = { words, aliases, inlineEntries, due };
       this._occCache.clear();
+      this.bridgeCardCache?.invalidate();
       this.buildMatcher();
       this.updateStatusBar();
       this.reviewDashboard?.refresh();
@@ -6470,40 +7308,43 @@ function createHighlightIndex({ Notice: Notice21, boundedSource: boundedSource2,
         const tagCount = this.vocabTagSet().size;
         const scope = [folderCount ? this.t("notice.scopeFolders", { count: folderCount }) : "", tagCount ? this.t("notice.scopeTags", { count: tagCount }) : ""].filter(Boolean).join(" + ") || this.t("notice.scopeEmpty");
         const inlinePart = inlineEntries ? this.t("notice.inlineCount", { count: inlineEntries }) : "";
-        new Notice21(this.t("notice.indexBuilt", { scope, words, aliases: aliasPart, inline: inlinePart }));
+        new Notice22(this.t("notice.indexBuilt", { scope, words, aliases: aliasPart, inline: inlinePart }));
       }
       return this.stats;
     }
     buildMatcher() {
-      let keys = [...this.index.keys()].filter((key) => key.length >= 2 || [...key].some((character) => (character.codePointAt(0) || 0) > 127));
+      let keys = [...this.index.keys()].filter((key2) => key2.length >= 2 || [...key2].some((character) => (character.codePointAt(0) || 0) > 127));
       const excluded = this.excludeTagSet();
-      if (excluded.size) keys = keys.filter((key) => {
-        const entry = this.index.get(key);
-        return !(entry?.tags && [...entry.tags].some((tag) => excluded.has(tag)));
-      });
-      keys = keys.filter((key) => !this.index.get(key)?.retired);
+      if (excluded.size) {
+        keys = keys.filter((key2) => {
+          const entry = this.index.get(key2);
+          return !(entry?.tags && [...entry.tags].some((tag) => excluded.has(tag)));
+        });
+      }
+      keys = keys.filter((key2) => !this.index.get(key2)?.retired);
       keys.sort((left, right) => right.length - left.length);
       this._indexKeysByCompact = /* @__PURE__ */ new Map();
-      for (const key of this.index.keys()) {
-        this._indexKeysByCompact.set(key, key);
-        const compact = compactMixedScriptSpacing2(key);
-        if (!this._indexKeysByCompact.has(compact)) this._indexKeysByCompact.set(compact, key);
+      for (const key2 of this.index.keys()) {
+        this._indexKeysByCompact.set(key2, key2);
+        const compact = compactMixedScriptSpacing2(key2);
+        if (!this._indexKeysByCompact.has(compact)) this._indexKeysByCompact.set(compact, key2);
       }
       this._matchKeysByCompact = /* @__PURE__ */ new Map();
-      for (const key of keys) {
-        this._matchKeysByCompact.set(key, key);
-        const compact = compactMixedScriptSpacing2(key);
-        if (!this._matchKeysByCompact.has(compact)) this._matchKeysByCompact.set(compact, key);
+      for (const key2 of keys) {
+        this._matchKeysByCompact.set(key2, key2);
+        const compact = compactMixedScriptSpacing2(key2);
+        if (!this._matchKeysByCompact.has(compact)) this._matchKeysByCompact.set(compact, key2);
       }
+      this._matcher = keys.length ? createTermMatcher(keys) : null;
       this._pattern = keys.length ? keys.map(boundedSource2).join("|") : null;
     }
     resolveIndexKey(value) {
-      const key = String(value || "").toLowerCase();
-      return this._indexKeysByCompact.get(key) || this._indexKeysByCompact.get(compactMixedScriptSpacing2(key)) || key;
+      const key2 = String(value || "").toLowerCase();
+      return this._indexKeysByCompact.get(key2) || this._indexKeysByCompact.get(compactMixedScriptSpacing2(key2)) || key2;
     }
     resolveMatchKey(value) {
-      const key = String(value || "").toLowerCase();
-      return this._matchKeysByCompact.get(key) || this._matchKeysByCompact.get(compactMixedScriptSpacing2(key)) || key;
+      const key2 = String(value || "").toLowerCase();
+      return this._matchKeysByCompact.get(key2) || this._matchKeysByCompact.get(compactMixedScriptSpacing2(key2)) || key2;
     }
     updateStatusBar() {
       this.statusBar?.update();
@@ -6521,8 +7362,341 @@ function manualLookupEnabled(settings) {
   return settings.enableHighlight && settings.highlightMode === "manual";
 }
 
+// src/live-highlight-extension.ts
+var import_view = require("@codemirror/view");
+var import_state = require("@codemirror/state");
+var FENCE_RE = /^\s*(?:>\s*)*(`{3,}|~{3,})/;
+var FRONTMATTER_OPEN = /^---\s*$/;
+var FRONTMATTER_CLOSE = /^(?:---|\.\.\.)\s*$/;
+var DISPLAY_MATH_LINE = /^\s*(?:>\s*)*\$\$\s*$/;
+var BLOCK_MARKER_HINT = /(?:^|\n)\s*(?:>\s*)*(?:---|```|~~~|\.\.\.|\$\$)/;
+function computeExcludedBlockMask(doc) {
+  const lineCount = doc.lines;
+  const excludedLines = new Uint8Array(lineCount + 1);
+  let lineNo = 1;
+  if (lineCount >= 2 && FRONTMATTER_OPEN.test(doc.line(1).text)) {
+    let closeAt = -1;
+    for (let i = 2; i <= lineCount; i++) {
+      if (FRONTMATTER_CLOSE.test(doc.line(i).text)) {
+        closeAt = i;
+        break;
+      }
+    }
+    if (closeAt > 0) {
+      for (let i = 1; i <= closeAt; i++) excludedLines[i] = 1;
+      lineNo = closeAt + 1;
+    }
+  }
+  let fenceChar = "";
+  let fenceLen = 0;
+  let inMathBlock = false;
+  for (; lineNo <= lineCount; lineNo++) {
+    const text2 = doc.line(lineNo).text;
+    if (fenceChar) {
+      excludedLines[lineNo] = 1;
+      const closeMatch = FENCE_RE.exec(text2);
+      if (closeMatch && closeMatch[1][0] === fenceChar && closeMatch[1].length >= fenceLen) {
+        const trailing = text2.slice(closeMatch[0].length);
+        if (/^\s*$/.test(trailing)) {
+          fenceChar = "";
+          fenceLen = 0;
+        }
+      }
+      continue;
+    }
+    if (inMathBlock) {
+      excludedLines[lineNo] = 1;
+      if (DISPLAY_MATH_LINE.test(text2)) inMathBlock = false;
+      continue;
+    }
+    const openFence = FENCE_RE.exec(text2);
+    if (openFence) {
+      fenceChar = openFence[1][0];
+      fenceLen = openFence[1].length;
+      excludedLines[lineNo] = 1;
+      continue;
+    }
+    if (DISPLAY_MATH_LINE.test(text2)) {
+      inMathBlock = true;
+      excludedLines[lineNo] = 1;
+    }
+  }
+  return { excludedLines, lineCount };
+}
+function addSpan(spans, from, to) {
+  if (to > from) spans.push({ from, to });
+}
+function mergeSpans(spans) {
+  if (spans.length <= 1) return spans;
+  spans.sort((a, b) => a.from - b.from || a.to - b.to);
+  const merged = [spans[0]];
+  for (let i = 1; i < spans.length; i++) {
+    const prev = merged[merged.length - 1];
+    if (spans[i].from <= prev.to) {
+      if (spans[i].to > prev.to) prev.to = spans[i].to;
+    } else {
+      merged.push(spans[i]);
+    }
+  }
+  return merged;
+}
+function inlineExcludedSpans(line) {
+  const spans = [];
+  const len = line.length;
+  let i = 0;
+  while (i < len) {
+    const ch = line[i];
+    if (ch === "\\") {
+      i += 2;
+      continue;
+    }
+    if (ch === "`") {
+      let ticks = 1;
+      while (i + ticks < len && line[i + ticks] === "`") ticks++;
+      const delimiter = "`".repeat(ticks);
+      let close = line.indexOf(delimiter, i + ticks);
+      while (close !== -1 && (line[close - 1] === "`" || line[close + ticks] === "`")) {
+        close = line.indexOf(delimiter, close + 1);
+      }
+      if (close !== -1) {
+        addSpan(spans, i, close + ticks);
+        i = close + ticks;
+        continue;
+      }
+      i += ticks;
+      continue;
+    }
+    if (ch === "$") {
+      const isDouble = line[i + 1] === "$";
+      const step = isDouble ? 2 : 1;
+      if (!isDouble && (i + 1 >= len || /\s/.test(line[i + 1]))) {
+        i++;
+        continue;
+      }
+      let j = i + step;
+      let closed = -1;
+      while (j < len) {
+        if (line[j] === "\\") {
+          j += 2;
+          continue;
+        }
+        if (isDouble) {
+          if (line[j] === "$" && line[j + 1] === "$") {
+            closed = j + 2;
+            break;
+          }
+        } else if (line[j] === "$" && !/\s/.test(line[j - 1]) && !/\d/.test(line[j + 1] || "")) {
+          closed = j + 1;
+          break;
+        }
+        j++;
+      }
+      if (closed !== -1) {
+        addSpan(spans, i, closed);
+        i = closed;
+        continue;
+      }
+      i += step;
+      continue;
+    }
+    i++;
+  }
+  const secondary = /!?\[[^\]]*\]\([^)\n]*\)|\[\[[^\]\n]+\]\]|https?:\/\/[^\s<>()]+|<\/?[a-zA-Z][^>\n]*>|(?:^|[\s(（【[])#[\p{L}\p{N}_/-]+/gu;
+  let match;
+  while (match = secondary.exec(line)) {
+    let start = match.index;
+    const token = match[0];
+    if (token.startsWith("#") || /^[\s(（【[]#/.test(token)) {
+      const hashOffset = token.indexOf("#");
+      start += hashOffset;
+    }
+    addSpan(spans, start, match.index + token.length);
+  }
+  return mergeSpans(spans);
+}
+function overlapsExcluded(start, end, excluded) {
+  for (let i = 0; i < excluded.length; i++) {
+    const span = excluded[i];
+    if (span.from >= end) return false;
+    if (span.to > start) return true;
+  }
+  return false;
+}
+function scanDocRanges(doc, ranges, host, blocks, selfKeys) {
+  const matcher = host.getMatcher();
+  if (!matcher || !matcher.size || !ranges.length) return [];
+  const marks = [];
+  let lastLineNo = 0;
+  for (const range of ranges) {
+    if (range.from >= range.to) continue;
+    const startLine = doc.lineAt(range.from).number;
+    const endLine = doc.lineAt(Math.max(range.from, range.to - 1)).number;
+    for (let lineNo = Math.max(startLine, lastLineNo + 1); lineNo <= endLine; lineNo++) {
+      lastLineNo = lineNo;
+      if (blocks.excludedLines[lineNo]) continue;
+      const line = doc.line(lineNo);
+      if (!line.text) continue;
+      const matches = matcher.findMatches(line.text);
+      if (!matches.length) continue;
+      const excluded = inlineExcludedSpans(line.text);
+      for (const match of matches) {
+        if (selfKeys?.has(match.key)) continue;
+        if (excluded.length && overlapsExcluded(match.start, match.end, excluded)) continue;
+        const entry = host.getEntry(match.key);
+        const start = line.from + match.start;
+        const end = line.from + match.end;
+        marks.push(
+          import_view.Decoration.mark({
+            class: "lexis-hl",
+            attributes: { "data-lexis-key": match.key, style: host.inlineStyleForEntry(entry) }
+          }).range(start, end)
+        );
+      }
+    }
+  }
+  return marks;
+}
+function buildSetFromRanges(marks) {
+  const builder = new import_state.RangeSetBuilder();
+  for (const mark of marks) builder.add(mark.from, mark.to, mark.value);
+  return builder.finish();
+}
+function intersectRanges(dirty, visible) {
+  const result = [];
+  for (const d of dirty) {
+    for (const v of visible) {
+      const from = Math.max(d.from, v.from);
+      const to = Math.min(d.to, v.to);
+      if (from < to) result.push({ from, to });
+    }
+  }
+  return mergeSpans(result);
+}
+function masksEqualInRange(doc, prev, next, visible) {
+  if (prev.lineCount !== next.lineCount) return false;
+  for (const v of visible) {
+    const startLine = doc.lineAt(v.from).number;
+    const endLine = doc.lineAt(Math.max(v.from, v.to - 1)).number;
+    for (let lineNo = startLine; lineNo <= endLine; lineNo++) {
+      if (prev.excludedLines[lineNo] !== next.excludedLines[lineNo]) return false;
+    }
+  }
+  return true;
+}
+function editTouchesBlockSyntax(update) {
+  let touches = false;
+  update.changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
+    if (touches) return;
+    if (inserted.lines > 1) {
+      touches = true;
+      return;
+    }
+    const oldStart = update.startState.doc.lineAt(fromA);
+    const oldEnd = update.startState.doc.lineAt(toA);
+    if (oldStart.number !== oldEnd.number) {
+      touches = true;
+      return;
+    }
+    if (BLOCK_MARKER_HINT.test(oldStart.text)) {
+      touches = true;
+      return;
+    }
+    const newLine = update.state.doc.lineAt(fromB);
+    if (BLOCK_MARKER_HINT.test(newLine.text)) {
+      touches = true;
+      return;
+    }
+    if (newLine.number <= 2 && FRONTMATTER_OPEN.test(update.state.doc.line(1).text)) touches = true;
+    void toB;
+  });
+  return touches;
+}
+function createLiveHighlightExtension(host) {
+  const refreshEffect = import_state.StateEffect.define();
+  const blockMaskField = import_state.StateField.define({
+    create(state) {
+      return computeExcludedBlockMask(state.doc);
+    },
+    update(value, tr) {
+      if (!tr.docChanged) return value;
+      if (tr.newDoc.lines === tr.startState.doc.lines) {
+        let structural = false;
+        tr.changes.iterChanges((fromA, toA, fromB, _toB, inserted) => {
+          if (structural) return;
+          if (inserted.lines > 1) {
+            structural = true;
+            return;
+          }
+          const oldLine = tr.startState.doc.lineAt(fromA);
+          const newLine = tr.newDoc.lineAt(fromB);
+          if (oldLine.number !== tr.startState.doc.lineAt(toA).number) {
+            structural = true;
+            return;
+          }
+          if (BLOCK_MARKER_HINT.test(oldLine.text) || BLOCK_MARKER_HINT.test(newLine.text)) structural = true;
+        });
+        if (!structural) return value;
+      }
+      return computeExcludedBlockMask(tr.newDoc);
+    }
+  });
+  const buildAllVisible = (view) => {
+    if (!host.isActive()) return import_view.Decoration.none;
+    const blocks = view.state.field(blockMaskField);
+    const visible = view.visibleRanges.map(({ from, to }) => ({ from, to }));
+    return buildSetFromRanges(scanDocRanges(view.state.doc, visible, host, blocks, host.getSelfKeys(view)));
+  };
+  const plugin = import_view.ViewPlugin.fromClass(
+    class {
+      constructor(view) {
+        this.decorations = buildAllVisible(view);
+      }
+      update(update) {
+        const indexChanged = update.transactions.some((tr) => tr.effects.some((effect) => effect.is(refreshEffect)));
+        if (!host.isActive()) {
+          this.decorations = import_view.Decoration.none;
+          return;
+        }
+        if (indexChanged || update.viewportChanged) {
+          this.decorations = buildAllVisible(update.view);
+          return;
+        }
+        if (!update.docChanged) return;
+        const prevMask = update.startState.field(blockMaskField);
+        const nextMask = update.state.field(blockMaskField);
+        if (editTouchesBlockSyntax(update) && !masksEqualInRange(update.state.doc, prevMask, nextMask, update.view.visibleRanges)) {
+          this.decorations = buildAllVisible(update.view);
+          return;
+        }
+        const dirtyRaw = [];
+        const doc = update.state.doc;
+        update.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => {
+          const lineStart = doc.lineAt(fromB).from;
+          const lineEnd = doc.lineAt(toB).to;
+          dirtyRaw.push({ from: lineStart, to: lineEnd });
+        });
+        const dirty = intersectRanges(mergeSpans(dirtyRaw), update.view.visibleRanges);
+        let mapped = this.decorations.map(update.changes);
+        if (!dirty.length) {
+          this.decorations = mapped;
+          return;
+        }
+        const added = scanDocRanges(doc, dirty, host, nextMask, host.getSelfKeys(update.view));
+        mapped = mapped.update({
+          filter: (from, to) => !dirty.some((span) => from < span.to && to > span.from || from === to && from >= span.from && from <= span.to),
+          add: added,
+          sort: true
+        });
+        this.decorations = mapped;
+      }
+    },
+    { decorations: (value) => value.decorations }
+  );
+  return { extension: [blockMaskField, plugin], refreshEffect };
+}
+
 // src/highlight-engine.ts
-function createHighlightEngine({ Notice: Notice21, boundedSource: boundedSource2, compactMixedScriptSpacing: compactMixedScriptSpacing2, todayStr }) {
+function createHighlightEngine({ Notice: Notice22, boundedSource: boundedSource2, compactMixedScriptSpacing: compactMixedScriptSpacing2, todayStr }) {
   class HighlightEngine {
     // ---------- 着色 ----------
     applyAlpha(color, alpha) {
@@ -6554,17 +7728,17 @@ function createHighlightEngine({ Notice: Notice21, boundedSource: boundedSource2
       if (!entry?.inline) return "";
       const fileMode = this.inlineClassificationMode() === "file";
       const colors = fileMode ? this.settings.inlineFileColors || {} : this.settings.inlineCategoryColors || {};
-      const key = fileMode ? entry.file?.path : entry.category;
-      return String(colors[key || ""] || "").trim();
+      const key2 = fileMode ? entry.file?.path : entry.category;
+      return String(colors[key2 || ""] || "").trim();
     }
     // 分类透明度使用和颜色相同的分类键；没有单独配置时沿用全局透明度。
     inlineCategoryOpacity(entry) {
       if (!entry?.inline) return null;
       const fileMode = this.inlineClassificationMode() === "file";
       const opacities = fileMode ? this.settings.inlineFileOpacity || {} : this.settings.inlineCategoryOpacity || {};
-      const key = fileMode ? entry.file?.path : entry.category;
-      if (!key || !Object.prototype.hasOwnProperty.call(opacities, key)) return null;
-      const opacity = Number(opacities[key]);
+      const key2 = fileMode ? entry.file?.path : entry.category;
+      if (!key2 || !Object.prototype.hasOwnProperty.call(opacities, key2)) return null;
+      const opacity = Number(opacities[key2]);
       return isNaN(opacity) ? null : Math.max(0.1, Math.min(1, opacity));
     }
     highlightVisibleForEntry(entry, includeDictionary = true) {
@@ -6665,7 +7839,7 @@ function createHighlightEngine({ Notice: Notice21, boundedSource: boundedSource2
       state.hidden = !state.hidden;
       this.applyPageHighlightState(page, state);
       if (state.hidden) this.removePopover();
-      new Notice21(this.t(state.hidden ? "notice.highlightsHidden" : "notice.highlightsShown"));
+      new Notice22(this.t(state.hidden ? "notice.highlightsHidden" : "notice.highlightsShown"));
     }
     refreshAllViews() {
       this.app.workspace.iterateAllLeaves((leaf) => {
@@ -6673,11 +7847,11 @@ function createHighlightEngine({ Notice: Notice21, boundedSource: boundedSource2
         const pm = view.previewMode;
         if (pm?.containerEl) {
           refreshReadingHighlightsInPlace(pm.containerEl, (root) => {
-            if (!automaticHighlighting(this.settings) || !this._pattern || !this.index.size) return;
+            if (!automaticHighlighting(this.settings) || !this._matcher && !this._pattern || !this.index.size) return;
             const selfKeys = this.selfKeysFor(view.file?.path || "");
             const sections = Array.from(root.querySelectorAll(".markdown-preview-section"));
-            const targets2 = sections.length ? sections.filter((section) => !section.parentElement?.closest(".markdown-preview-section")) : [root];
-            for (const target of targets2) {
+            const targets = sections.length ? sections.filter((section) => !section.parentElement?.closest(".markdown-preview-section")) : [root];
+            for (const target of targets) {
               this.wrapMatchesInElement(target, "code,pre,a,.lexis-hl,.lexis-popover,.math,.tag", {}, selfKeys);
             }
           });
@@ -6697,18 +7871,19 @@ function createHighlightEngine({ Notice: Notice21, boundedSource: boundedSource2
     }
     // ---------- 阅读模式高亮 ----------
     highlightElement(el, ctx) {
-      if (!automaticHighlighting(this.settings) || !this._pattern || !this.index.size) return;
+      if (!automaticHighlighting(this.settings) || !this._matcher && !this._pattern || !this.index.size) return;
       if (el.closest && el.closest(".lexis-popover,.lexis-library-preview,.lexis-log-row-content")) return;
       const selfKeys = ctx && ctx.sourcePath ? this.selfKeysFor(ctx.sourcePath) : null;
       this.wrapMatchesInElement(el, "code,pre,a,.lexis-hl,.lexis-popover,.math,.tag", {}, selfKeys);
     }
-    // 把 el 内文本节点里命中词库的片段包成 <span class="lexis-hl">(供阅读模式 + PDF 复用)。
+    // 把 el 内文本节点里命中词库的片段包成 <span class="lexis-hl">(供阅读模式 + EPUB 复用)。
     // rejectSelector:父元素命中则跳过该文本节点(避免重复包/包进代码块等)。
     // excludeKeys:命中这些 key 时只留纯文本不高亮(词条笔记里不高亮自己的标题/别名,但别的词照常高亮)。
     wrapMatchesInElement(el, rejectSelector, styleOpts = {}, excludeKeys = null) {
-      if (!this._pattern || !this.index.size) return;
+      const matcher = this._matcher;
+      if (!matcher && !this._pattern || !this.index.size) return;
       const doc = el.ownerDocument;
-      const regex = new RegExp(this._pattern, "gi");
+      const fallbackRegex = matcher ? null : new RegExp(this._pattern, "gi");
       const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
         acceptNode: (node) => {
           if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
@@ -6717,37 +7892,65 @@ function createHighlightEngine({ Notice: Notice21, boundedSource: boundedSource2
           return NodeFilter.FILTER_ACCEPT;
         }
       });
-      const targets2 = [];
+      const targets = [];
       let n;
-      while (n = walker.nextNode()) if (n.nodeType === Node.TEXT_NODE) targets2.push(n);
-      for (const node of targets2) {
-        const text = node.nodeValue || "";
-        regex.lastIndex = 0;
-        if (!regex.test(text)) continue;
-        regex.lastIndex = 0;
+      while (n = walker.nextNode()) if (n.nodeType === Node.TEXT_NODE) targets.push(n);
+      for (const node of targets) {
+        const text2 = node.nodeValue || "";
+        if (matcher) {
+          const matches = matcher.findMatches(text2);
+          if (!matches.length) continue;
+          const frag2 = doc.createDocumentFragment();
+          let last2 = 0;
+          for (const match of matches) {
+            if (match.start > last2) frag2.appendChild(doc.createTextNode(text2.slice(last2, match.start)));
+            const slice = text2.slice(match.start, match.end);
+            const key2 = this.index.has(match.key) ? match.key : this.resolveMatchKey(slice);
+            if (excludeKeys && excludeKeys.has(key2)) {
+              frag2.appendChild(doc.createTextNode(slice));
+              last2 = match.end;
+              continue;
+            }
+            const entry = this.index.get(key2);
+            const span = doc.createElement("span");
+            span.className = "lexis-hl";
+            span.textContent = slice;
+            span.dataset.lexisKey = key2;
+            span.setAttribute("style", this.inlineStyleForEntry(entry, styleOpts));
+            frag2.appendChild(span);
+            last2 = match.end;
+          }
+          if (last2 < text2.length) frag2.appendChild(doc.createTextNode(text2.slice(last2)));
+          node.parentNode?.replaceChild(frag2, node);
+          continue;
+        }
+        if (!fallbackRegex) continue;
+        fallbackRegex.lastIndex = 0;
+        if (!fallbackRegex.test(text2)) continue;
+        fallbackRegex.lastIndex = 0;
         const frag = doc.createDocumentFragment();
         let last = 0;
         let m;
-        while (m = regex.exec(text)) {
-          if (m.index > last) frag.appendChild(doc.createTextNode(text.slice(last, m.index)));
-          const key = this.resolveMatchKey(m[0]);
-          if (excludeKeys && excludeKeys.has(key)) {
+        while (m = fallbackRegex.exec(text2)) {
+          if (m.index > last) frag.appendChild(doc.createTextNode(text2.slice(last, m.index)));
+          const key2 = this.resolveMatchKey(m[0]);
+          if (excludeKeys && excludeKeys.has(key2)) {
             frag.appendChild(doc.createTextNode(m[0]));
             last = m.index + m[0].length;
-            if (m[0].length === 0) regex.lastIndex++;
+            if (m[0].length === 0) fallbackRegex.lastIndex++;
             continue;
           }
-          const entry = this.index.get(key);
+          const entry = this.index.get(key2);
           const span = doc.createElement("span");
           span.className = "lexis-hl";
           span.textContent = m[0];
-          span.dataset.lexisKey = key;
+          span.dataset.lexisKey = key2;
           span.setAttribute("style", this.inlineStyleForEntry(entry, styleOpts));
           frag.appendChild(span);
           last = m.index + m[0].length;
-          if (m[0].length === 0) regex.lastIndex++;
+          if (m[0].length === 0) fallbackRegex.lastIndex++;
         }
-        if (last < text.length) frag.appendChild(doc.createTextNode(text.slice(last)));
+        if (last < text2.length) frag.appendChild(doc.createTextNode(text2.slice(last)));
         node.parentNode?.replaceChild(frag, node);
       }
     }
@@ -6755,52 +7958,23 @@ function createHighlightEngine({ Notice: Notice21, boundedSource: boundedSource2
     setupLiveExtension() {
       try {
         const editorInfoField2 = obsidian2.editorInfoField;
-        const refreshEffect = import_state.StateEffect.define();
-        this._liveRefreshEffect = refreshEffect;
-        const buildDecorations = (view) => {
-          const builder = new import_state.RangeSetBuilder();
-          if (!automaticHighlighting(this.settings) || !this.settings.enableLivePreview || !this._pattern) return builder.finish();
-          let selfKeys = null;
-          if (editorInfoField2) {
+        const { extension, refreshEffect } = createLiveHighlightExtension({
+          isActive: () => automaticHighlighting(this.settings) && !!this.settings.enableLivePreview && !!this._matcher,
+          getMatcher: () => this._matcher,
+          getEntry: (key2) => this.index.get(key2),
+          inlineStyleForEntry: (entry) => this.inlineStyleForEntry(entry),
+          getSelfKeys: (view) => {
+            if (!editorInfoField2) return null;
             try {
               const info = view.state.field(editorInfoField2, false);
-              if (info?.file?.path) selfKeys = this.selfKeysFor(info.file.path);
+              return info?.file?.path ? this.selfKeysFor(info.file.path) : null;
             } catch {
+              return null;
             }
           }
-          const regex = new RegExp(this._pattern, "gi");
-          for (const { from, to } of view.visibleRanges) {
-            const text = view.state.doc.sliceString(from, to);
-            regex.lastIndex = 0;
-            let match;
-            while (match = regex.exec(text)) {
-              const key = this.resolveMatchKey(match[0]);
-              if (selfKeys?.has(key)) {
-                if (match[0].length === 0) regex.lastIndex++;
-                continue;
-              }
-              const start = from + match.index;
-              const end = start + match[0].length;
-              const entry = this.index.get(key);
-              builder.add(start, end, import_view.Decoration.mark({ class: "lexis-hl", attributes: { "data-lexis-key": key, style: this.inlineStyleForEntry(entry) } }));
-              if (match[0].length === 0) regex.lastIndex++;
-            }
-          }
-          return builder.finish();
-        };
-        const ext = import_view.ViewPlugin.fromClass(
-          class {
-            constructor(view) {
-              this.decorations = buildDecorations(view);
-            }
-            update(update) {
-              const indexChanged = update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(refreshEffect)));
-              if (update.docChanged || update.viewportChanged || indexChanged) this.decorations = buildDecorations(update.view);
-            }
-          },
-          { decorations: (v) => v.decorations }
-        );
-        this.registerEditorExtension(ext);
+        });
+        this._liveRefreshEffect = refreshEffect;
+        this.registerEditorExtension(extension);
         this.liveAvailable = true;
       } catch (err) {
         this.liveAvailable = false;
@@ -6809,18 +7983,66 @@ function createHighlightEngine({ Notice: Notice21, boundedSource: boundedSource2
     }
   }
   const { constructor: _constructor, ...descriptors } = Object.getOwnPropertyDescriptors(HighlightEngine.prototype);
-  return { ...createHighlightIndex({ Notice: Notice21, boundedSource: boundedSource2, compactMixedScriptSpacing: compactMixedScriptSpacing2, todayStr }), ...descriptors };
+  return { ...createHighlightIndex({ Notice: Notice22, boundedSource: boundedSource2, compactMixedScriptSpacing: compactMixedScriptSpacing2, todayStr }), ...descriptors };
 }
 
 // src/pdf-highlight-targets.ts
-var targets = /* @__PURE__ */ new WeakMap();
+var layers = /* @__PURE__ */ new WeakMap();
 var sources = /* @__PURE__ */ new WeakMap();
-function setPdfTargets(layer, items) {
-  targets.set(layer, items);
-  for (const { anchor, source } of items) sources.set(anchor, source);
+function setPdfTargets(layer, items, hlLayer = null) {
+  const boxes = [];
+  for (const item of items) {
+    sources.set(item.anchor, item.source);
+    if (item.left != null && item.top != null && item.right != null && item.bottom != null) {
+      boxes.push({ anchor: item.anchor, left: item.left, top: item.top, right: item.right, bottom: item.bottom });
+    }
+  }
+  boxes.sort((a, b) => a.top - b.top || a.left - b.left);
+  const maxBottom = new Float64Array(boxes.length);
+  let runningMax = -Infinity;
+  for (let i = 0; i < boxes.length; i++) {
+    if (boxes[i].bottom > runningMax) runningMax = boxes[i].bottom;
+    maxBottom[i] = runningMax;
+  }
+  layers.set(layer, { hlLayer, boxes, maxBottom, fallback: items });
 }
 function pdfTargetSource(anchor) {
   return sources.get(anchor);
+}
+function isEligible(anchor) {
+  return anchor.isConnected && !anchor.closest(".is-geometry-changing, .lexis-page-highlights-hidden");
+}
+function queryIndexed(indexed, clientX, clientY) {
+  const hl = indexed.hlLayer;
+  if (!hl || !hl.isConnected || !indexed.boxes.length) return null;
+  if (hl.classList.contains("is-geometry-changing") || hl.closest(".lexis-page-highlights-hidden")) return null;
+  const hlBB = hl.getBoundingClientRect();
+  if (!hlBB.width || !hlBB.height) return null;
+  if (clientX < hlBB.left || clientX > hlBB.right || clientY < hlBB.top || clientY > hlBB.bottom) return null;
+  const scaleX = hlBB.width / (hl.offsetWidth || hlBB.width || 1);
+  const scaleY = hlBB.height / (hl.offsetHeight || hlBB.height || 1);
+  const x = (clientX - hlBB.left) / scaleX;
+  const y = (clientY - hlBB.top) / scaleY;
+  const { boxes, maxBottom } = indexed;
+  let lo = 0;
+  let hi = boxes.length - 1;
+  let right = -1;
+  while (lo <= hi) {
+    const mid = lo + hi >>> 1;
+    if (boxes[mid].top <= y) {
+      right = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  for (let i = right; i >= 0 && maxBottom[i] >= y; i--) {
+    const box = boxes[i];
+    if (y <= box.bottom && x >= box.left && x <= box.right && isEligible(box.anchor)) {
+      return box.anchor;
+    }
+  }
+  return null;
 }
 function pdfHighlightAt(event) {
   const node = event.target;
@@ -6828,8 +8050,13 @@ function pdfHighlightAt(event) {
   if (!element || element.closest(".lexis-popover, .annotationLayer, a, button")) return null;
   const layer = element.closest(".textLayer") || element.closest(".page")?.querySelector(":scope > .textLayer");
   if (!layer) return null;
-  for (const { anchor } of targets.get(layer) || []) {
-    if (!anchor.isConnected || anchor.closest(".is-geometry-changing, .lexis-page-highlights-hidden")) continue;
+  const indexed = layers.get(layer);
+  if (!indexed) return null;
+  if (indexed.hlLayer && indexed.boxes.length) {
+    return queryIndexed(indexed, event.clientX, event.clientY);
+  }
+  for (const { anchor } of indexed.fallback) {
+    if (!isEligible(anchor)) continue;
     const rect = anchor.getBoundingClientRect();
     if (event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom) return anchor;
   }
@@ -6841,9 +8068,9 @@ function selectionTouchesLayer(layer, selection) {
   if (!selection || selection.isCollapsed) return false;
   return !!(selection.anchorNode && layer.contains(selection.anchorNode) || selection.focusNode && layer.contains(selection.focusNode));
 }
-function pdfHighlightBand(lineHeight, style, text = "") {
+function pdfHighlightBand(lineHeight, style, text2 = "") {
   if (style === "background") {
-    const height2 = lineHeight * (/\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Hangul}/u.test(text) ? 0.8 : 0.7);
+    const height2 = lineHeight * (/\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Hangul}/u.test(text2) ? 0.8 : 0.7);
     return { topOffset: (lineHeight - height2) / 2, height: height2 };
   }
   const height = style === "underline" ? Math.max(1.2, Math.min(2, lineHeight * 0.1)) : Math.max(2, Math.min(3, lineHeight * 0.15));
@@ -6896,11 +8123,11 @@ function createDocumentHighlights() {
       return runs;
     }
     pdfRunStream(run) {
-      const text = [];
+      const text2 = [];
       const map = [];
       const appendSpace = (source) => {
-        if (!text.length || text[text.length - 1] === " ") return;
-        text.push(" ");
+        if (!text2.length || text2[text2.length - 1] === " ") return;
+        text2.push(" ");
         map.push(source || null);
       };
       const appendPart = (part) => {
@@ -6908,7 +8135,7 @@ function createDocumentHighlights() {
           const ch = part.text[i];
           if (/\s/.test(ch)) appendSpace({ node: part.node, offset: i });
           else {
-            text.push(ch);
+            text2.push(ch);
             map.push({ node: part.node, offset: i });
           }
         }
@@ -6923,58 +8150,67 @@ function createDocumentHighlights() {
         appendPart(part);
         previous = part;
       }
-      while (text[0] === " ") {
-        text.shift();
+      while (text2[0] === " ") {
+        text2.shift();
         map.shift();
       }
-      while (text[text.length - 1] === " ") {
-        text.pop();
+      while (text2[text2.length - 1] === " ") {
+        text2.pop();
         map.pop();
       }
-      return { text: text.join(""), map };
+      return { text: text2.join(""), map };
     }
     collectPdfMatches(layer) {
-      if (!this._pattern || !this.index.size) return [];
+      const matcher = this._matcher || null;
+      if (!matcher && !this._pattern || !this.index.size) return [];
       const runs = this.pdfTextRuns(layer);
       if (!runs.length) return [];
       const streams = runs.map((run) => this.pdfRunStream(run));
       const candidates = [];
       const nodeOrder = /* @__PURE__ */ new WeakMap();
-      const regex = new RegExp(this._pattern, "gi");
+      const regex = matcher ? null : new RegExp(this._pattern, "gi");
       let order = 0;
       for (const run of runs) for (const part of run.parts) if (!nodeOrder.has(part.node)) nodeOrder.set(part.node, order++);
+      const pushMatch = (stream, start, end, rawKey, accepts, droppedHyphen) => {
+        const refs = stream.map.slice(start, end).filter((ref) => ref !== null);
+        if (!refs.length || !accepts(refs)) return;
+        const key2 = this.index.has(rawKey) ? rawKey : this.resolveMatchKey(stream.text.slice(start, end));
+        const entry = this.index.get(key2);
+        if (!entry) return;
+        const byNode = /* @__PURE__ */ new Map();
+        for (const ref of refs) {
+          const current = byNode.get(ref.node);
+          if (current) {
+            current.start = Math.min(current.start, ref.offset);
+            current.end = Math.max(current.end, ref.offset + 1);
+          } else byNode.set(ref.node, { node: ref.node, start: ref.offset, end: ref.offset + 1 });
+        }
+        if (droppedHyphen && byNode.has(droppedHyphen.node)) {
+          const segment = byNode.get(droppedHyphen.node);
+          segment.end = Math.max(segment.end, droppedHyphen.offset + 1);
+        }
+        const segments = [...byNode.values()].sort((a, b) => (nodeOrder.get(a.node) || 0) - (nodeOrder.get(b.node) || 0));
+        candidates.push({ key: key2, entry, segments, length: end - start });
+      };
       const collect = (stream, accepts, droppedHyphen) => {
+        if (matcher) {
+          for (const match2 of matcher.findAllMatches(stream.text)) {
+            pushMatch(stream, match2.start, match2.end, match2.key, accepts, droppedHyphen);
+          }
+          return;
+        }
+        if (!regex) return;
         regex.lastIndex = 0;
         let match;
         while (match = regex.exec(stream.text)) {
-          const refs = stream.map.slice(match.index, match.index + match[0].length).filter((ref) => ref !== null);
-          if (!refs.length || !accepts(refs)) {
-            if (!match[0].length) regex.lastIndex++;
-            continue;
-          }
-          const key = this.resolveMatchKey(match[0]);
-          const entry = this.index.get(key);
-          if (!entry) continue;
-          const byNode = /* @__PURE__ */ new Map();
-          for (const ref of refs) {
-            const current = byNode.get(ref.node);
-            if (current) {
-              current.start = Math.min(current.start, ref.offset);
-              current.end = Math.max(current.end, ref.offset + 1);
-            } else byNode.set(ref.node, { node: ref.node, start: ref.offset, end: ref.offset + 1 });
-          }
-          if (droppedHyphen && byNode.has(droppedHyphen.node)) {
-            const segment = byNode.get(droppedHyphen.node);
-            segment.end = Math.max(segment.end, droppedHyphen.offset + 1);
-          }
-          const segments = [...byNode.values()].sort((a, b) => (nodeOrder.get(a.node) || 0) - (nodeOrder.get(b.node) || 0));
-          candidates.push({ key, entry, segments, length: match[0].length });
+          pushMatch(stream, match.index, match.index + match[0].length, this.resolveMatchKey(match[0]), accepts, droppedHyphen);
           if (!match[0].length) regex.lastIndex++;
         }
       };
       for (let i = 0; i < runs.length; i++) {
         collect(streams[i], () => true, null);
       }
+      const seamWindow = matcher ? Math.max(8, matcher.maxLength + 4) : 0;
       for (let i = 0; i < runs.length; i++) {
         const current = runs[i];
         let nextIndex = -1, bestScore = Infinity;
@@ -6997,10 +8233,15 @@ function createDocumentHighlights() {
         const leftNodes = new Set(runs[i].parts.map((part) => part.node));
         const rightNodes = new Set(runs[nextIndex].parts.map((part) => part.node));
         const crossesLines = (refs) => refs.some((ref) => leftNodes.has(ref.node)) && refs.some((ref) => rightNodes.has(ref.node));
-        const combine = (leftText, leftMap, separator) => ({
-          text: leftText + separator + right.text,
-          map: leftMap.concat(separator ? [null] : [], right.map)
-        });
+        const combine = (leftText, leftMap, separator) => {
+          const lSliceStart = seamWindow && leftText.length > seamWindow ? leftText.length - seamWindow : 0;
+          const rSliceEnd = seamWindow && right.text.length > seamWindow ? seamWindow : right.text.length;
+          const lText = lSliceStart ? leftText.slice(lSliceStart) : leftText;
+          const lMap = lSliceStart ? leftMap.slice(lSliceStart) : leftMap;
+          const rText = rSliceEnd < right.text.length ? right.text.slice(0, rSliceEnd) : right.text;
+          const rMap = rSliceEnd < right.text.length ? right.map.slice(0, rSliceEnd) : right.map;
+          return { text: lText + separator + rText, map: lMap.concat(separator ? [null] : [], rMap) };
+        };
         const hyphen = /[-\u00ad\u2010\u2011]$/.test(left.text);
         if (hyphen) {
           const dropped = left.map[left.map.length - 1];
@@ -7091,6 +8332,7 @@ function createDocumentHighlights() {
         });
       }
       this._pdfObserver = new MutationObserverConstructor((muts) => {
+        if (!document2.querySelector(".textLayer") && !muts.some((mu) => mu.type === "childList" && mu.addedNodes.length)) return;
         let geometryChanged = false;
         for (const mu of muts) {
           const targetElement = mu.target.nodeType === 1 ? mu.target : mu.target.parentElement;
@@ -7190,7 +8432,7 @@ function createDocumentHighlights() {
       const scaleX = hlBB.width / (hl.offsetWidth || hlBB.width || 1);
       const scaleY = hlBB.height / (hl.offsetHeight || hlBB.height || 1);
       const items = [];
-      for (const { key, entry, segments } of matches) {
+      for (const { key: key2, entry, segments } of matches) {
         try {
           const color = this.colorForEntry(entry);
           const styleKind = this.styleKindForEntry(entry);
@@ -7203,17 +8445,21 @@ function createDocumentHighlights() {
             source.setEnd(segment.node, segment.end);
             for (const rect of Array.from(source.getClientRects()).filter((rect2) => rect2.width && rect2.height)) {
               const band = pdfHighlightBand(rect.height, styleKind, source.toString());
+              const left = (rect.left - hlBB.left) / scaleX;
+              const top = (rect.top - hlBB.top) / scaleY;
+              const width = rect.width / scaleX;
+              const height = rect.height / scaleY;
               const anchor = hl.createDiv({ cls: "lexis-pdf-target" });
-              anchor.dataset.lexisKey = key;
+              anchor.dataset.lexisKey = key2;
               anchor.setCssStyles({
                 position: "absolute",
-                left: `${(rect.left - hlBB.left) / scaleX}px`,
-                top: `${(rect.top - hlBB.top) / scaleY}px`,
-                width: `${rect.width / scaleX}px`,
-                height: `${rect.height / scaleY}px`,
+                left: `${left}px`,
+                top: `${top}px`,
+                width: `${width}px`,
+                height: `${height}px`,
                 pointerEvents: "none"
               });
-              items.push({ anchor, source });
+              items.push({ anchor, source, left, top, right: left + width, bottom: top + height });
               if (!entry.archived && this.highlightVisibleForEntry(entry)) {
                 const d = anchor.createDiv({ cls: `lexis-pdf-hl is-${styleKind}` });
                 d.setCssStyles({ position: "absolute", left: "0", top: `${band.topOffset / scaleY}px`, width: "100%", height: `${band.height / scaleY}px` });
@@ -7224,7 +8470,7 @@ function createDocumentHighlights() {
         } catch {
         }
       }
-      setPdfTargets(layer, items);
+      setPdfTargets(layer, items, hl);
     }
     teardownPdfHighlight() {
       const document2 = this._pdfDocument;
@@ -7252,8 +8498,8 @@ function createDocumentHighlights() {
         document2.querySelectorAll(".lexis-pdf-hl-layer").forEach((layer) => layer.remove());
         document2.querySelectorAll(".textLayer.lexis-pdf-source-layer").forEach((layer) => layer.classList.remove("lexis-pdf-source-layer"));
         document2.querySelectorAll(".textLayer .lexis-hl").forEach((span) => {
-          const text = document2.createTextNode(span.textContent || "");
-          span.parentNode?.replaceChild(text, span);
+          const text2 = document2.createTextNode(span.textContent || "");
+          span.parentNode?.replaceChild(text2, span);
         });
       }
       this._pdfDocument = null;
@@ -7299,31 +8545,31 @@ function fuzzyScore(query, value) {
   return 40 + first + gaps + Math.max(0, haystack.length - needle.length) / 100;
 }
 function collectAliasTargets(index) {
-  const targets2 = /* @__PURE__ */ new Map();
+  const targets = /* @__PURE__ */ new Map();
   for (const entry of index.values()) {
     if (!entry?.file || entry.inline) continue;
     const id = entry.file.path;
-    let target = targets2.get(id);
+    let target = targets.get(id);
     if (!target) {
       target = { id, title: entry.file.basename, file: entry.file, terms: [], termSet: /* @__PURE__ */ new Set() };
-      targets2.set(id, target);
+      targets.set(id, target);
     }
     for (const term of [entry.file.basename, entry.display]) {
-      const key = normalized(term);
-      if (!key || target.termSet.has(key)) continue;
-      target.termSet.add(key);
+      const key2 = normalized(term);
+      if (!key2 || target.termSet.has(key2)) continue;
+      target.termSet.add(key2);
       target.terms.push(term);
     }
   }
-  return [...targets2.values()].map(({ termSet: _termSet, ...target }) => target);
+  return [...targets.values()].map(({ termSet: _termSet, ...target }) => target);
 }
-function findExactAliasTarget(targets2, query) {
+function findExactAliasTarget(targets, query) {
   const needle = normalized(query);
   if (!needle) return null;
-  return targets2.find((target) => normalized(target.title) === needle) || targets2.find((target) => target.terms.some((term) => normalized(term) === needle)) || null;
+  return targets.find((target) => normalized(target.title) === needle) || targets.find((target) => target.terms.some((term) => normalized(term) === needle)) || null;
 }
-function rankAliasTargets(targets2, query, limit = 8) {
-  return targets2.map((target) => {
+function rankAliasTargets(targets, query, limit = 8) {
+  return targets.map((target) => {
     let score = Number.POSITIVE_INFINITY;
     let matched = target.title;
     for (const term of target.terms) {
@@ -7340,7 +8586,7 @@ function rankAliasTargets(targets2, query, limit = 8) {
 // src/alias-combobox.ts
 var aliasMenuSequence = 0;
 function openAliasCombobox(options) {
-  const { document: doc, anchor, targets: targets2 } = options;
+  const { document: doc, anchor, targets } = options;
   const panel = doc.body.createDiv({ cls: "lexis-alias-search" });
   const input = panel.createEl("input", { cls: "lexis-alias-search-input" });
   input.value = options.initialValue;
@@ -7355,8 +8601,8 @@ function openAliasCombobox(options) {
   let closed = false;
   let activeIndex = 0;
   let primaryValue = input.value.trim();
-  let exactTarget = findExactAliasTarget(targets2, primaryValue);
-  let matches = rankAliasTargets(targets2, primaryValue, 9).filter((target) => target.id !== exactTarget?.id).slice(0, 7);
+  let exactTarget = findExactAliasTarget(targets, primaryValue);
+  let matches = rankAliasTargets(targets, primaryValue, 9).filter((target) => target.id !== exactTarget?.id).slice(0, 7);
   const activate = (index) => {
     activeIndex = index;
     const rows = list.querySelectorAll('[role="option"]');
@@ -7401,8 +8647,8 @@ function openAliasCombobox(options) {
   };
   const render = () => {
     primaryValue = input.value.trim();
-    exactTarget = findExactAliasTarget(targets2, primaryValue);
-    matches = rankAliasTargets(targets2, primaryValue, 9).filter((target) => target.id !== exactTarget?.id).slice(0, 7);
+    exactTarget = findExactAliasTarget(targets, primaryValue);
+    matches = rankAliasTargets(targets, primaryValue, 9).filter((target) => target.id !== exactTarget?.id).slice(0, 7);
     const optionCount = matches.length + (primaryValue ? 1 : 0);
     activeIndex = Math.min(activeIndex, Math.max(0, optionCount - 1));
     list.replaceChildren();
@@ -7678,12 +8924,12 @@ function createReaderInteractions() {
         this.removePopover();
       }
     }
-    showManualLookup(key, rect, overlayDoc, source) {
-      if (!this.index.has(key)) return false;
+    showManualLookup(key2, rect, overlayDoc, source) {
+      if (!this.index.has(key2)) return false;
       this.removeSelPill();
       this.removePopover();
       const anchor = overlayDoc.body.createDiv({ cls: "lexis-manual-lookup-anchor" });
-      anchor.dataset.lexisKey = key;
+      anchor.dataset.lexisKey = key2;
       anchor.setCssStyles({ left: `${rect.left}px`, top: `${rect.top}px`, width: `${Math.max(1, rect.width)}px`, height: `${Math.max(1, rect.height)}px` });
       void this.showPopover(anchor);
       this._manualLookupAnchor = anchor;
@@ -7698,17 +8944,17 @@ function createReaderInteractions() {
       const sourceDoc = target.ownerDocument;
       const selection = sourceDoc.defaultView?.getSelection();
       if (!selection || selection.isCollapsed || selection.rangeCount < 1) return false;
-      const text = selection.toString().trim();
-      if (!text || text.length > 60 || /[\n\r]/.test(text)) return false;
-      const key = this.resolveIndexKey(text);
-      if (!this.index.has(key)) return false;
+      const text2 = selection.toString().trim();
+      if (!text2 || text2.length > 60 || /[\n\r]/.test(text2)) return false;
+      const key2 = this.resolveIndexKey(text2);
+      if (!this.index.has(key2)) return false;
       const range = selection.getRangeAt(0);
       const rect = range.getBoundingClientRect();
       if (!rect.width && !rect.height) return false;
       const node = selection.anchorNode;
-      const sentence = node ? this.extractSentence(node.textContent || "", selection.anchorOffset || 0) : text;
+      const sentence = node ? this.extractSentence(node.textContent || "", selection.anchorOffset || 0) : text2;
       const page = Number(target.closest("[data-page-number]")?.getAttribute("data-page-number")) || void 0;
-      return this.showManualLookup(key, rect, sourceDoc, { file: this.app.workspace.getActiveFile(), sentence, page });
+      return this.showManualLookup(key2, rect, sourceDoc, { file: this.app.workspace.getActiveFile(), sentence, page });
     }
     onClick(e) {
       if (!obsidian3.Platform.isMobile && this.manualLookupFromClick(e)) {
@@ -7746,6 +8992,10 @@ function createReaderInteractions() {
       }
       this.readerHover.cancelOpen();
       this.readerHover.keepOpen();
+      if (this._occAbort) {
+        this._occAbort.abort();
+        this._occAbort = null;
+      }
       if (this._popoverComp) {
         this._popoverComp.unload();
         this._popoverComp = null;
@@ -7829,14 +9079,14 @@ function createReaderInteractions() {
       const sourceWin = sourceDoc.defaultView || window;
       const overlayDoc = tgt ? overlayDocumentFor(tgt) : sourceDoc;
       const overlayWin = overlayDoc.defaultView || window;
-      let sel, text;
+      let sel, text2;
       try {
         sel = sourceWin.getSelection();
-        text = sel ? sel.toString().trim() : "";
+        text2 = sel ? sel.toString().trim() : "";
       } catch {
         return;
       }
-      if (!text || text.length > 60 || /[\n\r]/.test(text)) {
+      if (!text2 || text2.length > 60 || /[\n\r]/.test(text2)) {
         this.removeSelPill();
         return;
       }
@@ -7858,7 +9108,7 @@ function createReaderInteractions() {
       }
       rect = readerRectInDocument(rect, sourceDoc, overlayDoc);
       this.removeSelPill();
-      const known = this.index.has(this.resolveIndexKey(text));
+      const known = this.index.has(this.resolveIndexKey(text2));
       const selectedSourceFile = this.app.workspace.getActiveFile();
       const selectedSentence = (() => {
         const selectedNode = sel?.anchorNode;
@@ -7875,8 +9125,8 @@ function createReaderInteractions() {
         b.addEventListener("click", (ev) => {
           ev.preventDefault();
           ev.stopPropagation();
-          if (manual) this.showManualLookup(this.resolveIndexKey(text), rect, overlayDoc, { file: selectedSourceFile, sentence: selectedSentence, page: selectedPage || void 0 });
-          else void this.addFromPill(text, void 0, { openExisting: true });
+          if (manual) this.showManualLookup(this.resolveIndexKey(text2), rect, overlayDoc, { file: selectedSourceFile, sentence: selectedSentence, page: selectedPage || void 0 });
+          else void this.addFromPill(text2, void 0, { openExisting: true });
         });
       } else {
         const dicts = this.dictFolders();
@@ -7888,7 +9138,7 @@ function createReaderInteractions() {
         addB.addEventListener("click", (ev) => {
           ev.preventDefault();
           ev.stopPropagation();
-          void this.addFromPill(text, selectedFolder);
+          void this.addFromPill(text2, selectedFolder);
         });
         let folderB = null;
         if (dicts.length > 1) {
@@ -7918,7 +9168,7 @@ function createReaderInteractions() {
             document: overlayDoc,
             anchor: pill,
             targets: collectAliasTargets(this.index),
-            initialValue: text,
+            initialValue: text2,
             placeholder: this.t("selection.aliasSearch"),
             createLabel: this.t("selection.aliasCreate"),
             existingLabel: (target) => this.t("selection.aliasExisting", { word: target.title }),
@@ -7926,7 +9176,7 @@ function createReaderInteractions() {
             onCreate: (targetText) => {
               this.removeSelPill();
               void this.addWordFromSelection(targetText, null, null, selectedFolder, {
-                alias: text,
+                alias: text2,
                 sentence: selectedSentence,
                 sourceFile: selectedSourceFile,
                 page: selectedPage
@@ -7934,7 +9184,7 @@ function createReaderInteractions() {
             },
             onPick: (target) => {
               this.removeSelPill();
-              void this.attachAlias(text, target.file);
+              void this.attachAlias(text2, target.file);
             },
             onClose: () => {
               this._aliasSearch = null;
@@ -7967,12 +9217,12 @@ function createReaderInteractions() {
       this.settings.lastSelectionFolder = value;
       await this.saveSettings();
     }
-    async addFromPill(text, folder, options = {}) {
+    async addFromPill(text2, folder, options = {}) {
       const view = this.app.workspace.getActiveViewOfType(obsidian3.MarkdownView);
       const editor = view && view.getMode && view.getMode() === "source" && view.editor ? view.editor : null;
       this.removeSelPill();
       if (folder) await this.rememberSelectionFolder(folder);
-      await this.addWordFromSelection(text, editor, view, folder, options);
+      await this.addWordFromSelection(text2, editor, view, folder, options);
     }
   }
   const { constructor: _constructor, ...descriptors } = Object.getOwnPropertyDescriptors(ReaderInteractions.prototype);
@@ -8256,38 +9506,38 @@ function attachPopoverEditor(options) {
 var obsidian4 = __toESM(require("obsidian"));
 
 // src/reader-content.ts
-function createReaderContent({ boundedSource: boundedSource2, Component: Component8, renderLexisMarkdown: renderLexisMarkdown2 }) {
+function createReaderContent({ boundedSource: boundedSource2, Component: Component9, renderLexisMarkdown: renderLexisMarkdown2 }) {
   class ReaderContent {
     boldMatchesInPlace(el, word) {
       const re = new RegExp(boundedSource2(word), "ig");
       const walker = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      const targets2 = [];
+      const targets = [];
       let node;
-      while (node = walker.nextNode()) if (node.nodeType === Node.TEXT_NODE) targets2.push(node);
-      for (const target of targets2) {
-        const text = target.nodeValue || "";
+      while (node = walker.nextNode()) if (node.nodeType === Node.TEXT_NODE) targets.push(node);
+      for (const target of targets) {
+        const text2 = target.nodeValue || "";
         re.lastIndex = 0;
-        if (!re.test(text)) continue;
+        if (!re.test(text2)) continue;
         re.lastIndex = 0;
         const fragment = createFragment();
         let last = 0;
-        let match = re.exec(text);
+        let match = re.exec(text2);
         while (match) {
-          if (match.index > last) fragment.appendChild(el.ownerDocument.createTextNode(text.slice(last, match.index)));
+          if (match.index > last) fragment.appendChild(el.ownerDocument.createTextNode(text2.slice(last, match.index)));
           const bold = el.createEl("b");
           bold.textContent = match[0];
           fragment.appendChild(bold);
           last = match.index + match[0].length;
           if (match[0].length === 0) re.lastIndex++;
-          match = re.exec(text);
+          match = re.exec(text2);
         }
-        if (last < text.length) fragment.appendChild(el.ownerDocument.createTextNode(text.slice(last)));
+        if (last < text2.length) fragment.appendChild(el.ownerDocument.createTextNode(text2.slice(last)));
         target.parentNode?.replaceChild(fragment, target);
       }
     }
     async renderSentence(el, sentence, word, comp) {
       el.empty();
-      const useComp = comp || new Component8();
+      const useComp = comp || new Component9();
       if (!comp) useComp.load();
       await renderLexisMarkdown2(this.app, sentence, el, "", useComp);
       this.boldMatchesInPlace(el, word);
@@ -8419,7 +9669,7 @@ function confirmAction(obsidian9, app, title, message, t) {
     new ConfirmModal(app).open();
   });
 }
-function renderReaderPopoverControls({ obsidian: obsidian9, Notice: Notice21 }, meta, corner, body, entry, sourceSpan) {
+function renderReaderPopoverControls({ obsidian: obsidian9, Notice: Notice22 }, meta, corner, body, entry, sourceSpan) {
   if (entry.inline) return;
   const baseKey = entry.file?.basename || entry.display;
   const path = entry.file?.path || "";
@@ -8439,7 +9689,7 @@ function renderReaderPopoverControls({ obsidian: obsidian9, Notice: Notice21 }, 
       for (const target of dicts) menu.addItem((it) => it.setTitle(shortFolder(target)).setIcon(target === folder ? "check" : "folder").onClick(async () => {
         if (target === folder) return;
         const result = await this.bridgeMoveWord({ key: baseKey, folder: target });
-        new Notice21(result.ok ? this.t("notice.moved", { folder: shortFolder(target) }) : this.t("notice.moveFailed", { error: result.error || this.t("common.failed") }));
+        new Notice22(result.ok ? this.t("notice.moved", { folder: shortFolder(target) }) : this.t("notice.moveFailed", { error: result.error || this.t("common.failed") }));
         if (result.ok) this.removePopover();
       }));
       menu.showAtPosition({ x: ev.clientX, y: ev.clientY });
@@ -8489,7 +9739,7 @@ function renderReaderPopoverControls({ obsidian: obsidian9, Notice: Notice21 }, 
         input.disabled = true;
         imageBtn.disabled = true;
         const result = await this.bridgeAnnotate({ key: baseKey, note: input.value.trim(), image });
-        new Notice21(result.ok ? this.t("notice.noteAdded", { word: entry.display }) : this.t("notice.noteFailed", { error: result.error || this.t("common.failed") }));
+        new Notice22(result.ok ? this.t("notice.noteAdded", { word: entry.display }) : this.t("notice.noteFailed", { error: result.error || this.t("common.failed") }));
         if (result.ok) this.removePopover();
         else {
           input.disabled = false;
@@ -8513,7 +9763,7 @@ function renderReaderPopoverControls({ obsidian: obsidian9, Notice: Notice21 }, 
         }
         input.disabled = true;
         const result = await this.bridgeAnnotate({ key: baseKey, note });
-        new Notice21(result.ok ? this.t("notice.noteAdded", { word: entry.display }) : this.t("notice.noteFailed", { error: result.error || this.t("common.failed") }));
+        new Notice22(result.ok ? this.t("notice.noteAdded", { word: entry.display }) : this.t("notice.noteFailed", { error: result.error || this.t("common.failed") }));
         this.removePopover();
       })();
     });
@@ -8528,7 +9778,7 @@ function renderReaderPopoverControls({ obsidian: obsidian9, Notice: Notice21 }, 
       ev.stopPropagation();
       if (!await confirmAction(obsidian9, this.app, this.t("popover.deleteEntry"), this.t("popover.deleteConfirm", { word: entry.display }), this.t.bind(this))) return;
       const result = await this.bridgeDeleteWord(baseKey);
-      new Notice21(result.ok ? this.t("notice.deleted", { word: entry.display }) : this.t("notice.deleteFailed", { error: result.error || this.t("common.failed") }));
+      new Notice22(result.ok ? this.t("notice.deleted", { word: entry.display }) : this.t("notice.deleteFailed", { error: result.error || this.t("common.failed") }));
       this.removePopover();
     })();
   });
@@ -8576,7 +9826,7 @@ function renderReaderPopoverControls({ obsidian: obsidian9, Notice: Notice21 }, 
 function errorMessage4(error) {
   return error instanceof Error ? error.message : typeof error === "string" ? error : "Unknown error";
 }
-function createReaderUi({ buildCurveSVG: buildCurveSVG2, recentReviewDates: recentReviewDates2, FSRS: FSRS2, addDaysStr, daysBetween: daysBetween2, todayStr, fmtDate, TFile: TFile10, Notice: Notice21, boundedSource: boundedSource2, escapeRe: escapeRe2, Component: Component8, renderLexisMarkdown: renderLexisMarkdown2, openRestoreModal }) {
+function createReaderUi({ buildCurveSVG: buildCurveSVG2, recentReviewDates: recentReviewDates2, FSRS: FSRS2, addDaysStr, daysBetween: daysBetween2, todayStr, fmtDate, TFile: TFile11, Notice: Notice22, boundedSource: boundedSource2, escapeRe: escapeRe2, Component: Component9, renderLexisMarkdown: renderLexisMarkdown2, openRestoreModal }) {
   class ReaderUi {
     // 遗忘曲线 SVG(FSRS 衰减)
     buildCurveSVG(card, limit = 8) {
@@ -8592,7 +9842,7 @@ function createReaderUi({ buildCurveSVG: buildCurveSVG2, recentReviewDates: rece
     // 笔记内 ```lexis 代码块:曲线 + 相关词 + 出现过的地方
     async renderLexisBlock(el, ctx, src) {
       const file = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
-      if (!(file instanceof TFile10)) {
+      if (!(file instanceof TFile11)) {
         el.setText(this.t("reader.unknownNote"));
         return;
       }
@@ -8664,7 +9914,7 @@ function createReaderUi({ buildCurveSVG: buildCurveSVG2, recentReviewDates: rece
     }
     // 把 alias 写进某词条文件的 frontmatter aliases(已存在则跳过,幂等)
     async addAliasToFile(file, alias) {
-      if (!(file instanceof TFile10) || !alias) return;
+      if (!(file instanceof TFile11) || !alias) return;
       const inject = (data) => {
         const re = /^---\r?\n([\s\S]*?)\r?\n---/;
         const fm = re.exec(data);
@@ -8691,9 +9941,9 @@ ${line}---` + data.slice(fm.index + fm[0].length);
     // 把当前选中的词并入目标词条(标题或别名解析到的同一个文件)的 aliases
     async attachAlias(aliasText, file) {
       aliasText = (aliasText || "").trim();
-      if (!aliasText || !(file instanceof TFile10)) return;
+      if (!aliasText || !(file instanceof TFile11)) return;
       if (aliasText.toLowerCase() === file.basename.toLowerCase()) {
-        new Notice21(this.t("notice.aliasSelf", { word: aliasText }));
+        new Notice22(this.t("notice.aliasSelf", { word: aliasText }));
         return;
       }
       try {
@@ -8701,9 +9951,9 @@ ${line}---` + data.slice(fm.index + fm[0].length);
         await this.rebuildIndex(false);
         const ak = aliasText.toLowerCase();
         if (!this.index.has(ak)) this.index.set(ak, { display: aliasText, file, isAlias: true, tags: this.getTags(file) });
-        new Notice21(this.t("notice.aliasAdded", { alias: aliasText, word: file.basename }));
+        new Notice22(this.t("notice.aliasAdded", { alias: aliasText, word: file.basename }));
       } catch (err) {
-        new Notice21(this.t("notice.aliasFailed", { error: errorMessage4(err) }));
+        new Notice22(this.t("notice.aliasFailed", { error: errorMessage4(err) }));
       }
     }
     openAndClose(file) {
@@ -8782,13 +10032,13 @@ ${line}---` + data.slice(fm.index + fm[0].length);
       }
     }
     renderPopoverControls(meta, corner, body, entry, sourceSpan) {
-      renderReaderPopoverControls.call(this, { obsidian: obsidian4, Notice: Notice21 }, meta, corner, body, entry, sourceSpan);
+      renderReaderPopoverControls.call(this, { obsidian: obsidian4, Notice: Notice22 }, meta, corner, body, entry, sourceSpan);
     }
     async showPopover(spanEl) {
-      const key = spanEl.dataset.lexisKey;
-      const entry = this.index.get(key);
+      const key2 = spanEl.dataset.lexisKey;
+      const entry = this.index.get(key2);
       if (!entry) return;
-      if (this._popover && this._popover.dataset.lexisKey === key) {
+      if (this._popover && this._popover.dataset.lexisKey === key2) {
         this.readerHover.keepOpen();
         return;
       }
@@ -8799,7 +10049,7 @@ ${line}---` + data.slice(fm.index + fm[0].length);
       }
       this.removePopover();
       const pop = overlayDocumentFor(spanEl).body.createDiv({ cls: "lexis-popover" });
-      pop.dataset.lexisKey = key;
+      pop.dataset.lexisKey = key2;
       this.applyPopoverAppearance(pop);
       const scroll = pop.createDiv({ cls: "lexis-popover-scroll" });
       const title = scroll.createDiv({ cls: "lexis-popover-title" });
@@ -8825,7 +10075,7 @@ ${line}---` + data.slice(fm.index + fm[0].length);
         archiveBtn.addEventListener("click", (ev) => {
           ev.stopPropagation();
           if (entry.archived) openRestoreModal(this.app, this, entry.file);
-          else void this.setArchived(entry.file, true).then(() => new Notice21(this.t("notice.archived", { word: entry.file.basename })));
+          else void this.setArchived(entry.file, true).then(() => new Notice22(this.t("notice.archived", { word: entry.file.basename })));
           this.removePopover();
         });
       }
@@ -8839,7 +10089,7 @@ ${line}---` + data.slice(fm.index + fm[0].length);
       this.positionPopover(pop, spanEl);
       try {
         body.empty();
-        const comp = new Component8();
+        const comp = new Component9();
         comp.load();
         this._popoverComp = comp;
         this.renderPopoverControls(meta, corner, body, entry, spanEl);
@@ -8855,7 +10105,7 @@ ${line}---` + data.slice(fm.index + fm[0].length);
           content: contentEl,
           component: comp,
           mode: () => this.settings.popoverEditMode || "inline",
-          t: (key2, vars) => this.t(key2, vars),
+          t: (key3, vars) => this.t(key3, vars),
           render: async () => {
             contentEl.empty();
             await this.renderNoteInto(contentEl, entry.file, comp);
@@ -8871,9 +10121,15 @@ ${line}---` + data.slice(fm.index + fm[0].length);
           const occTitle = body.createDiv({ cls: "lexis-section-title", text: `\u{1F4CD} ${this.t("popover.occurrences", { count: "\u2026" })}` });
           const occWrap = body.createDiv();
           occWrap.setText(this.t("common.searching"));
-          const rawList = await this.findOccurrences(entry.display);
-          if (this._popover === pop) {
-            const curated = await this.getCuratedSourcePaths(entry.file);
+          this._occAbort?.abort();
+          const occAbort = new AbortController();
+          this._occAbort = occAbort;
+          const [rawList, curated] = await Promise.all([
+            this.findOccurrences(entry.display, { signal: occAbort.signal }),
+            this.getCuratedSourcePaths(entry.file)
+          ]);
+          if (this._occAbort === occAbort) this._occAbort = null;
+          if (this._popover === pop && !occAbort.signal.aborted) {
             const list = rawList.filter((occurrence) => !curated.has(occurrence.file.basename.toLowerCase()));
             occTitle.setText(`\u{1F4CD} ${this.t("popover.occurrences", { count: list.length })}`);
             occWrap.empty();
@@ -8899,7 +10155,7 @@ ${line}---` + data.slice(fm.index + fm[0].length);
                 void this.openOccurrence(o.file, entry.display, o.page);
               });
             }
-            this.positionPopover(pop, spanEl);
+            if (!pop.matches(":hover")) this.positionPopover(pop, spanEl);
           }
         }
         this.positionPopover(pop, spanEl);
@@ -8938,7 +10194,7 @@ ${line}---` + data.slice(fm.index + fm[0].length);
   const { constructor: _constructor, ...descriptors } = Object.getOwnPropertyDescriptors(ReaderUi.prototype);
   return {
     ...createReaderHomeBlocks(fmtDate),
-    ...createReaderContent({ boundedSource: boundedSource2, Component: Component8, renderLexisMarkdown: renderLexisMarkdown2 }),
+    ...createReaderContent({ boundedSource: boundedSource2, Component: Component9, renderLexisMarkdown: renderLexisMarkdown2 }),
     ...descriptors
   };
 }
@@ -8959,11 +10215,11 @@ function createSettingsSection(container, title, {
   open = false,
   description = "",
   onToggle,
-  key
+  key: key2
 } = {}) {
   const className = `lexis-settings-${level}`;
   const element = container.createEl(collapsible ? "details" : "div", { cls: className });
-  if (key) element.dataset.lexisGroupKey = key;
+  if (key2) element.dataset.lexisGroupKey = key2;
   const heading = element.createEl(collapsible ? "summary" : "div", { cls: `${className}-heading` });
   const label = heading.createDiv({ cls: "lexis-settings-heading-label" });
   label.createSpan({ cls: `${className}-title`, text: title });
@@ -9219,7 +10475,7 @@ function addAppearanceButton({ app, obsidian: obsidian9, parent, title, state, o
 }
 
 // src/template-provider.ts
-function createTemplateProvider({ app, TFile: TFile10, getSettings, normalizeFolder, readTemplatePath }) {
+function createTemplateProvider({ app, TFile: TFile11, getSettings, normalizeFolder, readTemplatePath }) {
   const lexisPathFor = (folder) => {
     const settings = getSettings();
     const normalized3 = normalizeFolder(folder);
@@ -9245,7 +10501,7 @@ function createTemplateProvider({ app, TFile: TFile10, getSettings, normalizeFol
     const match = templaterTemplateFor(folder);
     if (!match) return app.vault.create(path, transform(fallbackContent));
     const templateFile = app.vault.getAbstractFileByPath(match.path);
-    if (!(templateFile instanceof TFile10)) return app.vault.create(path, transform(fallbackContent));
+    if (!(templateFile instanceof TFile11)) return app.vault.create(path, transform(fallbackContent));
     const file = await app.vault.create(path, "");
     await match.plugin.templater.write_template_to_file(templateFile, file);
     if (app.vault.process) await app.vault.process(file, transform);
@@ -9511,12 +10767,12 @@ function renderInlineSettings(context) {
     await this.plugin.rebuildIndex(false);
     this.renderStats();
   }));
-  const inlineSubsection = (key, title) => {
+  const inlineSubsection = (key2, title) => {
     return createSettingsSection(inlineSection, title, {
-      key,
-      open: this.plugin.settings.inlineSettingsCollapsed[key] !== true,
+      key: key2,
+      open: this.plugin.settings.inlineSettingsCollapsed[key2] !== true,
       onToggle: (open) => {
-        this.plugin.settings.inlineSettingsCollapsed[key] = !open;
+        this.plugin.settings.inlineSettingsCollapsed[key2] = !open;
         void save();
       }
     }).body;
@@ -9662,23 +10918,23 @@ function renderInlineSettings(context) {
     const mode = this.plugin.settings.inlineClassificationMode === "file" ? "file" : "heading";
     const groupMap = /* @__PURE__ */ new Map();
     for (const node of occurrences) {
-      const key = mode === "file" ? node.file.path : node.name;
-      let group = groupMap.get(key);
+      const key2 = mode === "file" ? node.file.path : node.name;
+      let group = groupMap.get(key2);
       if (!group) {
         group = {
-          id: `${mode}:${key}`,
-          key,
+          id: `${mode}:${key2}`,
+          key: key2,
           name: mode === "file" ? node.file.basename : node.name,
           count: 0,
           children: []
         };
-        groupMap.set(key, group);
+        groupMap.set(key2, group);
       }
       group.count += node.count;
       group.children.push(node);
     }
     const parentOrder = mode === "file" ? this.plugin.settings.inlineFileOrder : this.plugin.settings.inlineCategoryOrder;
-    const parentRank = new Map(parentOrder.map((key, index) => [key, index]));
+    const parentRank = new Map(parentOrder.map((key2, index) => [key2, index]));
     let groups = [...groupMap.values()].sort((a, b) => {
       const ar = parentRank.has(a.key) ? parentRank.get(a.key) : Number.MAX_SAFE_INTEGER;
       const br = parentRank.has(b.key) ? parentRank.get(b.key) : Number.MAX_SAFE_INTEGER;
@@ -9705,8 +10961,8 @@ function renderInlineSettings(context) {
       label: t("settings.reorder"),
       onMove: async (from, to) => {
         groups = moveItem2(groups, from, to);
-        if (mode === "file") this.plugin.settings.inlineFileOrder = groups.map(({ key }) => key);
-        else this.plugin.settings.inlineCategoryOrder = groups.map(({ key }) => key);
+        if (mode === "file") this.plugin.settings.inlineFileOrder = groups.map(({ key: key2 }) => key2);
+        else this.plugin.settings.inlineCategoryOrder = groups.map(({ key: key2 }) => key2);
         await save();
         renderCategoryColors();
       }
@@ -9798,7 +11054,7 @@ function renderInlineSettings(context) {
 
 // src/settings-storage-section.ts
 function renderStorageSettings(context) {
-  const { obsidian: obsidian9, Setting: Setting15, Notice: Notice21, PathSuggest, topSection, t, save, folders, hasSuggest, defaultEncounterFolder } = context;
+  const { obsidian: obsidian9, Setting: Setting15, Notice: Notice22, PathSuggest, topSection, t, save, folders, hasSuggest, defaultEncounterFolder } = context;
   const dataSection = topSection("data", t("settings.dataStorage"), { open: true });
   dataSection.addClass("lexis-data-section");
   const encounterFolderSetting = new Setting15(dataSection).setName(t("settings.dataFolder")).setDesc(t("settings.dataFolderDesc"));
@@ -9830,9 +11086,9 @@ function renderStorageSettings(context) {
         const value = folderInput.getValue().trim();
         await this.plugin.setDataFolder(value);
         folderInput.setValue(savedEncounterFolder());
-        new Notice21(t("settings.dataFolderSaved"));
+        new Notice22(t("settings.dataFolderSaved"));
       } catch (error) {
-        new Notice21(t("settings.dataFolderError", { error: error instanceof Error ? error.message : typeof error === "string" ? error : "Unknown error" }));
+        new Notice22(t("settings.dataFolderError", { error: error instanceof Error ? error.message : typeof error === "string" ? error : "Unknown error" }));
       } finally {
         switchingFolder = false;
         refreshFolderActions();
@@ -9887,11 +11143,11 @@ function renderStorageSettings(context) {
       updateDays();
       try {
         await save();
-        new Notice21(t("settings.reviewRetentionSaved"));
+        new Notice22(t("settings.reviewRetentionSaved"));
       } catch (error) {
         this.plugin.settings.reviewEventsRetentionDays = previous;
         this.plugin.settings.reviewRetentionConfirmed = previousConfirmation;
-        new Notice21(t("settings.dataFolderError", { error: error instanceof Error ? error.message : "Unknown error" }));
+        new Notice22(t("settings.dataFolderError", { error: error instanceof Error ? error.message : "Unknown error" }));
       } finally {
         savingDays = false;
         updateDays();
@@ -10396,8 +11652,8 @@ ${fence("lexis", "rel")}`,
 // src/settings-section-order.ts
 function orderedSectionKeys(available, saved) {
   const allowed = new Set(available);
-  const previous = Array.isArray(saved) ? saved.filter((key) => typeof key === "string") : [];
-  return [.../* @__PURE__ */ new Set([...previous, ...available])].filter((key) => typeof key === "string" && allowed.has(key));
+  const previous = Array.isArray(saved) ? saved.filter((key2) => typeof key2 === "string") : [];
+  return [.../* @__PURE__ */ new Set([...previous, ...available])].filter((key2) => typeof key2 === "string" && allowed.has(key2));
 }
 
 // src/settings-navigation-model.ts
@@ -10414,15 +11670,15 @@ function settingsTabGroups(custom = [], names = {}, t) {
   for (const group of custom) if (group.id.startsWith("custom-") && group.name.trim() && !groups.some((item) => item.id === group.id)) groups.push({ id: group.id, name: group.name.trim() });
   return groups;
 }
-function settingsTabForSection(key, assignments, groups = SETTINGS_TABS) {
-  const saved = assignments[key];
+function settingsTabForSection(key2, assignments, groups = SETTINGS_TABS) {
+  const saved = assignments[key2];
   if (groups.some((tab) => tab.id === saved)) return saved;
-  return SETTINGS_TABS.find((tab) => tab.sections.includes(key))?.id || "general";
+  return SETTINGS_TABS.find((tab) => tab.sections.includes(key2))?.id || "general";
 }
 function reorderVisibleSections(order, visible) {
   const keys = new Set(visible);
   let index = 0;
-  return order.map((key) => keys.has(key) ? visible[index++] : key);
+  return order.map((key2) => keys.has(key2) ? visible[index++] : key2);
 }
 
 // src/settings-group-order.ts
@@ -10449,17 +11705,17 @@ function orderSettingsGroups(sections, saved, label, onOrder) {
         saved = { ...saved, [path]: ids };
         onOrder(saved);
       } });
-      order.forEach((key) => {
-        const group = byKey.get(key);
-        sort.attach(group, group.querySelector(":scope > .lexis-settings-group-heading"), key);
+      order.forEach((key2) => {
+        const group = byKey.get(key2);
+        sort.attach(group, group.querySelector(":scope > .lexis-settings-group-heading"), key2);
       });
     }
   }
 }
 
 // src/settings-search.ts
-function matchesSettingsSearch(text, query) {
-  return query.trim().split(/\s+/u).every((part) => Number.isFinite(fuzzyScore(part, text)));
+function matchesSettingsSearch(text2, query) {
+  return query.trim().split(/\s+/u).every((part) => Number.isFinite(fuzzyScore(part, text2)));
 }
 function createSettingsSearch({ container, tabs, panels, sections, activeTab, t, setIcon: setIcon10, onRefresh }) {
   const search = container.createDiv({ cls: "lexis-settings-search" });
@@ -10541,10 +11797,10 @@ function createSettingsNavigation(container, sections, options) {
   const activate = (id, persist = true) => {
     const changed = active !== id;
     active = id;
-    for (const [key, button] of buttons) {
-      button.setAttribute("aria-selected", String(key === id));
-      button.tabIndex = key === id ? 0 : -1;
-      button.parentElement.classList.toggle("is-active", key === id);
+    for (const [key2, button] of buttons) {
+      button.setAttribute("aria-selected", String(key2 === id));
+      button.tabIndex = key2 === id ? 0 : -1;
+      button.parentElement.classList.toggle("is-active", key2 === id);
     }
     search?.refresh();
     const current = buttons.get(id).parentElement.getBoundingClientRect(), viewport = tabs.getBoundingClientRect();
@@ -10552,9 +11808,9 @@ function createSettingsNavigation(container, sections, options) {
     else if (current.right > viewport.right) tabs.scrollLeft += current.right - viewport.right;
     if (changed && persist) options.onTabChange(id);
   };
-  const tabFor = (key) => settingsTabForSection(key, assignments, groups);
+  const tabFor = (key2) => settingsTabForSection(key2, assignments, groups);
   const placeSections = () => {
-    for (const key of order) panels.get(tabFor(key)).appendChild(sections.get(key));
+    for (const key2 of order) panels.get(tabFor(key2)).appendChild(sections.get(key2));
   };
   const addTab = tabs.createEl("button", { cls: "lexis-settings-add-tab", attr: { type: "button", "aria-label": options.t("settings.addTab"), title: options.t("settings.addTab") } });
   options.setIcon(addTab, "plus");
@@ -10596,22 +11852,22 @@ function createSettingsNavigation(container, sections, options) {
       order = reorderVisibleSections(order, ids);
       options.onOrderChange(order);
     },
-    populateMenu: (menu, key) => {
-      for (const destination of groups) if (destination.id !== tabFor(key)) {
+    populateMenu: (menu, key2) => {
+      for (const destination of groups) if (destination.id !== tabFor(key2)) {
         menu.addItem((item) => item.setTitle(options.t("settings.moveToTab", { tab: destination.name })).setIcon("folder-input").onClick(() => {
-          assignments = { ...assignments, [key]: destination.id };
+          assignments = { ...assignments, [key2]: destination.id };
           options.onAssignmentsChange(assignments);
-          const section = sections.get(key);
+          const section = sections.get(key2);
           section.querySelector(":scope > summary > .lexis-six-dots").remove();
           placeSections();
-          sorters.get(destination.id).attach(section, section.querySelector(":scope > summary"), key);
+          sorters.get(destination.id).attach(section, section.querySelector(":scope > summary"), key2);
           search.refresh();
         }));
       }
     }
   }));
   for (const [id, panel] of panels) addSorter(id, panel);
-  for (const [key, section] of sections) sorters.get(tabFor(key)).attach(section, section.querySelector(":scope > summary"), key);
+  for (const [key2, section] of sections) sorters.get(tabFor(key2)).attach(section, section.querySelector(":scope > summary"), key2);
   orderSettingsGroups(sections, options.groupOrder, options.t("settings.reorder"), options.onGroupOrderChange);
   search = createSettingsSearch({ container, tabs, panels, sections, activeTab: () => active, t: options.t, setIcon: options.setIcon, onRefresh: () => refreshFoldAction() });
   const tools = header.createDiv({ cls: "lexis-settings-tab-tools" });
@@ -10724,8 +11980,8 @@ function obsidianEntryUri(vault, path, heading) {
   const target = path + (heading ? `#${heading}` : "");
   return `obsidian://open?vault=${encodeURIComponent(vault)}&file=${encodeURIComponent(target)}`;
 }
-function parseMarginNoteDictionary(text) {
-  const value = JSON.parse(text);
+function parseMarginNoteDictionary(text2) {
+  const value = JSON.parse(text2);
   if (value?.format !== "lexis-marginnote" || value.version !== 1 || typeof value.source?.id !== "string" || !value.source.id || typeof value.source.vault !== "string" || typeof value.revision !== "string" || !Array.isArray(value.entries)) throw new Error("\u4E0D\u662F Lexis \u7684 MarginNote \u8BCD\u5E93\u6587\u4EF6 / Not a Lexis dictionary");
   const ids = /* @__PURE__ */ new Set();
   for (const entry of value.entries) {
@@ -10941,9 +12197,9 @@ var import_obsidian30 = require("obsidian");
 var REPOSITORY = "Heptazero/obsidian-lexis";
 var ASSETS = ["main.js", "styles.css", "manifest.json"];
 var MaintenanceError = class extends Error {
-  constructor(key) {
-    super(key);
-    this.key = key;
+  constructor(key2) {
+    super(key2);
+    this.key = key2;
   }
 };
 function comparePluginVersions(left, right) {
@@ -11030,9 +12286,9 @@ var PluginMaintenance = class {
           await loader.unloadPlugin(this.host.manifest.id);
         } catch {
         }
-        for (const [name, text] of previous) {
+        for (const [name, text2] of previous) {
           const path = `${directory}/${name}`;
-          if (text != null) await adapter.write(path, text);
+          if (text2 != null) await adapter.write(path, text2);
           else if (await adapter.exists(path)) await adapter.remove(path);
         }
         await loader.loadManifest(directory);
@@ -11082,9 +12338,9 @@ function renderPluginMaintenance(container, host, owner) {
   const service = new PluginMaintenance(host);
   let busy = false, active = true, installing = false;
   let status;
-  const setStatus = (key, vars = {}, detail = "") => {
+  const setStatus = (key2, vars = {}, detail = "") => {
     if (!active) return;
-    status.setText(host.t(key, vars));
+    status.setText(host.t(key2, vars));
     status.title = detail;
   };
   owner.register(() => {
@@ -11176,7 +12432,7 @@ var DictionaryEditor = class extends import_obsidian32.Modal {
     const root = this.contentEl;
     root.empty();
     root.addClass("lexis-dictionary-editor");
-    const t = (key) => this.host.t(key);
+    const t = (key2) => this.host.t(key2);
     const folders = this.app.vault.getAllLoadedFiles().filter((file) => "children" in file).map((file) => file.path).filter((path) => path && path !== "/");
     const files = this.app.vault.getMarkdownFiles().map((file) => file.path);
     const tags = /* @__PURE__ */ new Set();
@@ -11317,7 +12573,7 @@ var DictionaryEditor = class extends import_obsidian32.Modal {
 
 // src/settings-dictionaries.ts
 function renderDictionarySettings(container, plugin, accent, labels, stats) {
-  const t = (key) => plugin.t(key);
+  const t = (key2) => plugin.t(key2);
   const list = container.createDiv({ cls: "lexis-dictionary-list" });
   const changed = async () => {
     await plugin.saveSettings();
@@ -11406,7 +12662,7 @@ function annotateSettingControlLayouts(root) {
 }
 
 // src/settings-tab.ts
-var createSettingsTab = ({ obsidian: obsidian9, PluginSettingTab: PluginSettingTab2, Setting: Setting15, Notice: Notice21, TFolder: TFolder3, DEFAULT_SETTINGS: DEFAULT_SETTINGS2, cssColorToHex: cssColorToHex2, addAppearanceButton: addAppearanceButton2, createReorderController: createReorderController2, moveItem: moveItem2, LEXIS_HOME_VIEW: LEXIS_HOME_VIEW2, LEXIS_REVIEW_VIEW: LEXIS_REVIEW_VIEW2 }) => {
+var createSettingsTab = ({ obsidian: obsidian9, PluginSettingTab: PluginSettingTab2, Setting: Setting15, Notice: Notice22, TFolder: TFolder3, DEFAULT_SETTINGS: DEFAULT_SETTINGS2, cssColorToHex: cssColorToHex2, addAppearanceButton: addAppearanceButton2, createReorderController: createReorderController2, moveItem: moveItem2, LEXIS_HOME_VIEW: LEXIS_HOME_VIEW2, LEXIS_REVIEW_VIEW: LEXIS_REVIEW_VIEW2 }) => {
   const PathSuggest = createPathSuggest(obsidian9);
   return class LexisSettingTab extends PluginSettingTab2 {
     constructor(app, plugin) {
@@ -11450,7 +12706,7 @@ var createSettingsTab = ({ obsidian: obsidian9, PluginSettingTab: PluginSettingT
       this.renderTargetEl = containerEl;
       containerEl.addClass("lexis-settings-root");
       containerEl.empty();
-      const t = (key, vars) => this.plugin.t(key, vars);
+      const t = (key2, vars) => this.plugin.t(key2, vars);
       const document2 = containerEl.ownerDocument;
       const accentHex = cssColorToHex2(document2.defaultView?.getComputedStyle(document2.body).getPropertyValue("--text-accent") || "", document2);
       const save = () => this.plugin.saveSettings();
@@ -11471,11 +12727,11 @@ var createSettingsTab = ({ obsidian: obsidian9, PluginSettingTab: PluginSettingT
       renderPluginMaintenance(title.controlEl, this.plugin, this.manualComponent);
       const sectionsContainer = containerEl.createDiv({ cls: "lexis-settings-navigation" });
       const sections = /* @__PURE__ */ new Map();
-      const topSection = (key, title2, options = {}) => {
+      const topSection = (key2, title2, options = {}) => {
         const body = this.section(sectionsContainer, title2, options);
         const section = body.parentElement;
-        section.dataset.lexisSectionKey = key;
-        sections.set(key, section);
+        section.dataset.lexisSectionKey = key2;
+        sections.set(key2, section);
         return body;
       };
       const generalSection = topSection("general", t("settings.tabGeneral"));
@@ -11490,7 +12746,7 @@ var createSettingsTab = ({ obsidian: obsidian9, PluginSettingTab: PluginSettingT
           const type = leaf?.view?.getViewType?.();
           if (type === LEXIS_HOME_VIEW2 || type === LEXIS_REVIEW_VIEW2) leaf.view.render?.();
         });
-        new Notice21(t("language.reload"));
+        new Notice22(t("language.reload"));
         this.rerender();
       });
       new Setting15(generalSection).setName(t("settings.statusBar")).setDesc(t("settings.statusBarDesc")).addToggle((toggle) => toggle.setValue(this.plugin.settings.statusBarVisible !== false).onChange((value) => this.plugin.statusBar.setVisible(value)));
@@ -11518,7 +12774,7 @@ var createSettingsTab = ({ obsidian: obsidian9, PluginSettingTab: PluginSettingT
       renderStorageSettings.call(this, {
         obsidian: obsidian9,
         Setting: Setting15,
-        Notice: Notice21,
+        Notice: Notice22,
         PathSuggest,
         topSection,
         t,
@@ -11652,7 +12908,7 @@ var createSettingsTab = ({ obsidian: obsidian9, PluginSettingTab: PluginSettingT
       new Setting15(fsrsSection).setName(t("settings.suspendedCards")).setDesc(t("settings.suspendedCardsDesc", { count: suspendedCount })).addButton((button) => button.setButtonText(t("settings.restoreSuspended")).setDisabled(!suspendedCount).onClick(async () => {
         this.plugin.settings.suspendedReviewItems = {};
         await save();
-        new Notice21(t("settings.suspendedRestored"));
+        new Notice22(t("settings.suspendedRestored"));
         this.rerender();
       }));
       addCurrentChoice(new Setting15(fsrsSection).setName(t("settings.cardFront")).setDesc(t("settings.cardFrontDesc")), [
@@ -11698,7 +12954,7 @@ var createSettingsTab = ({ obsidian: obsidian9, PluginSettingTab: PluginSettingT
         }
       })).addExtraButton((b) => b.setIcon("rotate-ccw").setTooltip(t("settings.restartBridge")).onClick(() => {
         this.plugin.bridge.restart();
-        new Notice21(t("notice.bridgeRestarted"));
+        new Notice22(t("notice.bridgeRestarted"));
       }));
       new Setting15(bridgeSection).setName(t("settings.token")).setDesc(t("settings.tokenDesc")).addText((input) => {
         input.setValue(this.plugin.settings.bridgeToken || t("settings.tokenPending")).setDisabled(true);
@@ -11706,7 +12962,7 @@ var createSettingsTab = ({ obsidian: obsidian9, PluginSettingTab: PluginSettingT
       }).addExtraButton((b) => b.setIcon("copy").setTooltip(t("settings.copyToken")).onClick(async () => {
         if (this.plugin.settings.bridgeToken) {
           await navigator.clipboard.writeText(this.plugin.settings.bridgeToken);
-          new Notice21(t("notice.tokenCopied"));
+          new Notice22(t("notice.tokenCopied"));
         }
       })).addExtraButton((b) => b.setIcon("refresh-cw").setTooltip(t("settings.regenerateToken")).onClick(async () => {
         this.plugin.settings.bridgeToken = this.plugin.bridge.generateToken();
@@ -11808,44 +13064,21 @@ function createReviewState({ todayStr, round2: round22 }) {
         lapses: schedule.lapses
       };
       if (item.type === "note") {
-        await this.app.fileManager.processFrontMatter(item.file, (frontmatter) => {
-          frontmatter["lexis-s"] = state.s;
-          frontmatter["lexis-d"] = state.d;
-          frontmatter["lexis-due"] = state.due;
-          frontmatter["lexis-last"] = state.last;
-          frontmatter["lexis-reps"] = state.reps;
-          frontmatter["lexis-lapses"] = state.lapses;
-        });
+        await saveNoteSchedule(this, item.file.path, state);
         return;
       }
       for (const id of item.syntax?.memberIds || []) this.settings.syntaxCardStates[id] = { ...state };
       await this.saveSettings();
     }
     async suspendReviewItem(item) {
-      for (const key of reviewItemSuspensionKeys(item)) this.settings.suspendedReviewItems[key] = true;
+      for (const key2 of reviewItemSuspensionKeys(item)) this.settings.suspendedReviewItems[key2] = true;
       await this.saveSettings();
       this.reviewDashboard?.refresh();
     }
     async restoreReviewItem(item, snapshot) {
       if (item.type === "note") {
         const previous = snapshot.note;
-        await this.app.fileManager.processFrontMatter(item.file, (frontmatter) => {
-          if (previous?.s == null || Number.isNaN(Number(previous.s))) {
-            delete frontmatter["lexis-s"];
-            delete frontmatter["lexis-d"];
-            delete frontmatter["lexis-due"];
-            delete frontmatter["lexis-last"];
-            delete frontmatter["lexis-reps"];
-            delete frontmatter["lexis-lapses"];
-            return;
-          }
-          frontmatter["lexis-s"] = previous.s;
-          frontmatter["lexis-d"] = previous.d;
-          frontmatter["lexis-due"] = previous.due;
-          frontmatter["lexis-last"] = previous.last;
-          frontmatter["lexis-reps"] = previous.reps;
-          frontmatter["lexis-lapses"] = previous.lapses;
-        });
+        await saveNoteSchedule(this, item.file.path, previous?.s == null || Number.isNaN(Number(previous.s)) ? {} : previous);
         return;
       }
       for (const [id, state] of Object.entries(snapshot.syntax || {})) {
@@ -11873,10 +13106,10 @@ function createReviewState({ todayStr, round2: round22 }) {
         grade,
         retention: Math.round(Math.max(0, Math.min(1, retentionBefore)) * 100)
       });
-      for (const key of keys) {
-        const history = Array.isArray(this.settings.reviewHistory[key]) ? this.settings.reviewHistory[key] : [];
+      for (const key2 of keys) {
+        const history = Array.isArray(this.settings.reviewHistory[key2]) ? this.settings.reviewHistory[key2] : [];
         history.push({ date: today, s, grade, retention: Math.round(Math.max(0, Math.min(1, retentionBefore)) * 100) });
-        this.settings.reviewHistory[key] = history.slice(-64);
+        this.settings.reviewHistory[key2] = history.slice(-64);
       }
       await this.saveSettings();
       this.reviewDashboard?.refresh();
@@ -11890,8 +13123,8 @@ function createReviewState({ todayStr, round2: round22 }) {
         if (this.settings.reviewLog[day] <= 0) delete this.settings.reviewLog[day];
       }
       const keys = item.type === "note" ? [item.file.path] : (item.syntax?.memberIds || []).map((id) => `syntax:${id}`);
-      for (const key of keys) {
-        const history = this.settings.reviewHistory[key];
+      for (const key2 of keys) {
+        const history = this.settings.reviewHistory[key2];
         if (Array.isArray(history) && history.length) history.pop();
       }
       this.settings.reviewEvents = this.settings.reviewEvents.filter((event2) => event2.id !== eventId);
@@ -11902,6 +13135,68 @@ function createReviewState({ todayStr, round2: round22 }) {
   const descriptors = Object.getOwnPropertyDescriptors(ReviewState.prototype);
   delete descriptors.constructor;
   return descriptors;
+}
+
+// src/review-siblings.ts
+var siblingGroup = (item) => {
+  const card = item.syntax;
+  return card && (card.kind === "cloze" || card.kind === "bidirectional") ? JSON.stringify([item.file.path, card.line, card.kind]) : null;
+};
+function spaceReviewSiblings(items) {
+  const pending = [...items], result = [];
+  let lastGroup = null;
+  for (let i = 0; i < pending.length; i++) {
+    const item = pending[i], group = siblingGroup(item);
+    if (group && group === lastGroup) {
+      const fresh = item.card.s == null;
+      const next = pending.findIndex((other, index) => index > i && other.card.s == null === fresh && siblingGroup(other) !== group);
+      if (next !== -1) {
+        const [alternate] = pending.splice(next, 1);
+        result.push(alternate);
+      }
+    }
+    result.push(item);
+    lastGroup = group;
+  }
+  return result;
+}
+function spreadSplitSiblings(queue, pos, current, siblings) {
+  queue.splice(pos, 1, current);
+  const group = siblingGroup(current);
+  let index = pos + 1;
+  for (const sibling of siblings) {
+    while (index < queue.length && siblingGroup(queue[index]) === group) index++;
+    if (index < queue.length) index++;
+    queue.splice(index++, 0, sibling);
+  }
+}
+
+// src/review-focus.ts
+function activeReviewFocus(plan, today) {
+  const until = plan.focusUntil;
+  if (!until || !/^\d{4}-\d{2}-\d{2}$/.test(until) || until < today) return false;
+  const date = /* @__PURE__ */ new Date(until + "T00:00:00Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === until;
+}
+function prioritizeFocus(items, plans, today, filesFor) {
+  const notes = /* @__PURE__ */ new Set(), syntax = /* @__PURE__ */ new Set();
+  for (const plan of plans) {
+    if (!activeReviewFocus(plan, today)) continue;
+    for (const path of filesFor(plan)) {
+      if (plan.content !== "syntax") notes.add(path);
+      if (plan.content === "syntax" || plan.content === "both") syntax.add(path);
+    }
+  }
+  if (!notes.size && !syntax.size) return items;
+  const due = (item) => item.card.s != null && !Number.isNaN(Number(item.card.s)) && (!item.card.due || String(item.card.due).slice(0, 10) <= today);
+  const focused = [], rest = [];
+  for (const item of items) if (due(item)) {
+    const includes = (item.type === "note" ? notes : syntax).has(item.file.path);
+    (includes ? focused : rest).push(item);
+  }
+  const ordered = [...focused, ...rest];
+  let next = 0;
+  return items.map((item) => due(item) ? ordered[next++] : item);
 }
 
 // src/review-queue.ts
@@ -11944,7 +13239,7 @@ function createReviewQueue({ todayStr }) {
     }
     async collectSuspendedReviewItems() {
       const suspended = Object.entries(this.settings.suspendedReviewItems || {}).filter(([, enabled]) => enabled);
-      const syntaxKeys = new Set(suspended.filter(([key]) => key.startsWith("syntax:")).map(([key]) => key.slice("syntax:".length)));
+      const syntaxKeys = new Set(suspended.filter(([key2]) => key2.startsWith("syntax:")).map(([key2]) => key2.slice("syntax:".length)));
       const syntaxMatches = /* @__PURE__ */ new Map();
       if (syntaxKeys.size) {
         const templates = syntaxTemplates(this.settings);
@@ -11962,16 +13257,16 @@ function createReviewQueue({ todayStr }) {
         }));
       }
       const entries = [];
-      for (const [key] of suspended) {
-        if (key.startsWith("note:")) {
-          const file = this.app.vault.getFileByPath(key.slice("note:".length));
-          if (file?.extension === "md") entries.push({ key, type: "note", file, label: file.basename });
+      for (const [key2] of suspended) {
+        if (key2.startsWith("note:")) {
+          const file = this.app.vault.getFileByPath(key2.slice("note:".length));
+          if (file?.extension === "md") entries.push({ key: key2, type: "note", file, label: file.basename });
           continue;
         }
-        if (key.startsWith("syntax:")) {
-          const match = syntaxMatches.get(key.slice("syntax:".length));
+        if (key2.startsWith("syntax:")) {
+          const match = syntaxMatches.get(key2.slice("syntax:".length));
           if (match) entries.push({
-            key,
+            key: key2,
             type: "syntax",
             file: match.file,
             label: `${match.file.basename} \xB7 ${match.card.front}`,
@@ -12096,7 +13391,7 @@ function createReviewQueue({ todayStr }) {
         changed = renamePracticeKey(this.settings, oldKey, newKey) || changed;
         for (const event of this.settings.reviewEvents) {
           if (!event.memberKeys.includes(oldKey)) continue;
-          event.memberKeys = event.memberKeys.map((key) => key === oldKey ? newKey : key);
+          event.memberKeys = event.memberKeys.map((key2) => key2 === oldKey ? newKey : key2);
           event.filePath = file.path;
           changed = true;
         }
@@ -12146,7 +13441,7 @@ function createReviewQueue({ todayStr }) {
       let candidates = await this.collectReviewItems(resolved, practice);
       if (resolved.excludedKeys?.length) {
         const excluded = new Set(resolved.excludedKeys);
-        candidates = candidates.map((item) => restrictReviewItem(item, new Set(reviewItemKeys(item).filter((key) => !excluded.has(key))))).filter((item) => !!item);
+        candidates = candidates.map((item) => restrictReviewItem(item, new Set(reviewItemKeys(item).filter((key2) => !excluded.has(key2))))).filter((item) => !!item);
       }
       if (resolved.targetKeys) {
         const allowed = new Set(resolved.targetKeys);
@@ -12169,17 +13464,17 @@ function createReviewQueue({ todayStr }) {
           [queue[index], queue[target]] = [queue[target], queue[index]];
         }
       } else {
-        const metric = (item, key2) => {
-          if (key2 === "due") return item.card.due ? String(item.card.due).slice(0, 10) : null;
-          if (key2 === "wordCount") return countNoteWords(markdownByPath.get(item.file.path) || "");
-          if (key2 === "modified") return item.file.stat.mtime;
-          if (key2 === "created") return item.file.stat.ctime;
+        const metric = (item, key3) => {
+          if (key3 === "due") return item.card.due ? String(item.card.due).slice(0, 10) : null;
+          if (key3 === "wordCount") return countNoteWords(markdownByPath.get(item.file.path) || "");
+          if (key3 === "modified") return item.file.stat.mtime;
+          if (key3 === "created") return item.file.stat.ctime;
           const frequency = this.freqVal(item.file);
           return Number.isFinite(frequency) ? frequency : null;
         };
-        const key = sortBy;
+        const key2 = sortBy;
         queue.sort((left, right) => {
-          const leftValue = metric(left, key), rightValue = metric(right, key);
+          const leftValue = metric(left, key2), rightValue = metric(right, key2);
           if (leftValue == null && rightValue == null) return left.file.path.localeCompare(right.file.path);
           if (leftValue == null) return 1;
           if (rightValue == null) return -1;
@@ -12188,7 +13483,14 @@ function createReviewQueue({ todayStr }) {
         });
       }
       const newLimit = Math.max(0, this.settings.newPerDay ?? 20);
+      if (!practice && !resolved.planId) queue = prioritizeFocus(
+        queue,
+        this.settings.reviewPlans || [],
+        today,
+        (plan) => this.reviewScopeFiles(plan).map((file) => file.path)
+      );
       queue = orderByReviewPriority(queue, this.settings.reviewPriorities);
+      if (!practice) queue = spaceReviewSiblings(queue);
       let admittedFresh = 0;
       if (!practice) queue = queue.filter((item) => !isFresh2(item.card) || admittedFresh++ < newLimit);
       if (resolved.dailyCardLimit != null) {
@@ -12779,15 +14081,23 @@ var ReaderHover = class {
 };
 
 // src/text-highlight-matches.ts
-function textHighlightMatches(text, pattern, resolveKey, index) {
-  if (!text || !pattern) return [];
-  const regex = new RegExp(pattern, "gi");
+function textHighlightMatches(text2, patternOrMatcher, resolveKey, index) {
+  if (!text2 || !patternOrMatcher) return [];
   const matches = [];
+  if (typeof patternOrMatcher !== "string") {
+    for (const match2 of patternOrMatcher.findMatches(text2)) {
+      const key2 = index.has(match2.key) ? match2.key : resolveKey(text2.slice(match2.start, match2.end));
+      const entry = index.get(key2);
+      if (entry) matches.push({ start: match2.start, end: match2.end, key: key2, entry });
+    }
+    return matches;
+  }
+  const regex = new RegExp(patternOrMatcher, "gi");
   let match;
-  while (match = regex.exec(text)) {
-    const key = resolveKey(match[0]);
-    const entry = index.get(key);
-    if (entry) matches.push({ start: match.index, end: match.index + match[0].length, key, entry });
+  while (match = regex.exec(text2)) {
+    const key2 = resolveKey(match[0]);
+    const entry = index.get(key2);
+    if (entry) matches.push({ start: match.index, end: match.index + match[0].length, key: key2, entry });
     if (!match[0].length) regex.lastIndex++;
   }
   return matches;
@@ -12836,14 +14146,38 @@ var ExcalidrawHighlights = class {
     this.timer = 0;
   }
   start() {
-    this.refresh();
-    this.timer = window.setInterval(() => this.refresh(), 160);
-    this.host.registerInterval(this.timer);
+    this.syncPolling();
+    const workspace = this.host.app?.workspace;
+    if (workspace?.on && this.host.registerEvent) {
+      this.host.registerEvent(workspace.on("layout-change", () => this.syncPolling()));
+      this.host.registerEvent(workspace.on("active-leaf-change", () => this.syncPolling()));
+    }
   }
   destroy() {
-    window.clearInterval(this.timer);
+    this.stopPolling();
     for (const state of this.views.values()) this.removeState(state);
     this.views.clear();
+  }
+  stopPolling() {
+    if (!this.timer) return;
+    window.clearInterval(this.timer);
+    this.timer = 0;
+  }
+  hasExcalidrawLeaf() {
+    let found = false;
+    this.host.app?.workspace?.iterateAllLeaves?.((leaf) => {
+      if (leaf.view?.getViewType?.() === "excalidraw") found = true;
+    });
+    return found;
+  }
+  syncPolling() {
+    this.refresh();
+    const active = this.hasExcalidrawLeaf();
+    if (active && !this.timer) {
+      this.timer = window.setInterval(() => this.refresh(), 160);
+    } else if (!active && this.timer) {
+      this.stopPolling();
+    }
   }
   highlightAt(event) {
     for (const state of this.views.values()) {
@@ -12883,7 +14217,8 @@ var ExcalidrawHighlights = class {
     viewState.api = api;
     const appState = api.getAppState();
     const inactiveSignature = `inactive:${Number(automaticHighlighting(this.host.settings))}:${this.host._indexBuildId || 0}`;
-    if (!automaticHighlighting(this.host.settings) || !this.host._pattern || !this.host.index.size) {
+    const matcherOrPattern = this.host._matcher || this.host._pattern;
+    if (!automaticHighlighting(this.host.settings) || !matcherOrPattern || !this.host.index.size) {
       if (viewState.signature !== inactiveSignature) {
         viewState.signature = inactiveSignature;
         viewState.anchors = [];
@@ -12918,11 +14253,12 @@ var ExcalidrawHighlights = class {
     for (const element of elements) {
       if (element.type !== "text" || element.isDeleted) continue;
       liveIds.add(element.id);
-      const text = element.text || element.originalText || "";
+      const text2 = element.text || element.originalText || "";
       const cached = viewState.matchCache.get(element.id);
-      const elementMatches = cached?.version === element.version && cached.text === text ? cached.matches : textHighlightMatches(text, this.host._pattern, (value) => this.host.resolveMatchKey(value), this.host.index);
-      if (elementMatches !== cached?.matches) viewState.matchCache.set(element.id, { version: element.version, text, matches: elementMatches });
-      if (elementMatches.length) matches.push({ element, text, matches: elementMatches });
+      const matcherOrPattern = this.host._matcher || this.host._pattern;
+      const elementMatches = cached?.version === element.version && cached.text === text2 ? cached.matches : textHighlightMatches(text2, matcherOrPattern, (value) => this.host.resolveMatchKey(value), this.host.index);
+      if (elementMatches !== cached?.matches) viewState.matchCache.set(element.id, { version: element.version, text: text2, matches: elementMatches });
+      if (elementMatches.length) matches.push({ element, text: text2, matches: elementMatches });
     }
     for (const id of viewState.matchCache.keys()) if (!liveIds.has(id)) viewState.matchCache.delete(id);
     return matches;
@@ -13080,8 +14416,8 @@ var ExcalidrawHighlights = class {
 };
 
 // src/canvas-edge-highlights.ts
-function edgeLabelMatches(text, pattern, resolveKey, index) {
-  return textHighlightMatches(text, pattern, resolveKey, index);
+function edgeLabelMatches(text2, patternOrMatcher, resolveKey, index) {
+  return textHighlightMatches(text2, patternOrMatcher, resolveKey, index);
 }
 function containsEdgeLabel(node) {
   if (node.nodeType !== Node.ELEMENT_NODE) return false;
@@ -13148,8 +14484,9 @@ var CanvasEdgeHighlights = class {
   renderLabel(wrapper) {
     const textarea = wrapper.querySelector("textarea");
     let layer = wrapper.querySelector(":scope > .lexis-canvas-edge-hl-layer");
-    const active = automaticHighlighting(this.host.settings) && this.host._pattern && this.host.index.size;
-    const matches = active ? edgeLabelMatches(textarea?.value || "", this.host._pattern, (value) => this.host.resolveMatchKey(value), this.host.index) : [];
+    const matcherOrPattern = this.host._matcher || this.host._pattern;
+    const active = automaticHighlighting(this.host.settings) && matcherOrPattern && this.host.index.size;
+    const matches = active ? edgeLabelMatches(textarea?.value || "", matcherOrPattern, (value) => this.host.resolveMatchKey(value), this.host.index) : [];
     if (!textarea || !matches.length) {
       layer?.remove();
       return;
@@ -13213,12 +14550,12 @@ function collectInlineHeadingSuggestions(sources2, level) {
   const suggestions = /* @__PURE__ */ new Map();
   for (const source of sources2) for (const heading of source.headings) {
     const name = heading.level === level ? heading.heading.trim() : "";
-    const key = name.normalize("NFKC").toLowerCase();
-    if (!key) continue;
-    const item = suggestions.get(key) || { name, paths: /* @__PURE__ */ new Set(), occurrenceCount: 0 };
+    const key2 = name.normalize("NFKC").toLowerCase();
+    if (!key2) continue;
+    const item = suggestions.get(key2) || { name, paths: /* @__PURE__ */ new Set(), occurrenceCount: 0 };
     item.paths.add(source.path);
     item.occurrenceCount++;
-    suggestions.set(key, item);
+    suggestions.set(key2, item);
   }
   return [...suggestions.values()].map(({ name, paths, occurrenceCount }) => ({ name, fileCount: paths.size, occurrenceCount }));
 }
@@ -13280,8 +14617,8 @@ function collectEntryColorSuggestions(entries) {
     const color = String(entry?.color || "").trim();
     for (const rawName of group.split(/\s*\/\s*/)) {
       const name = rawName.trim();
-      const key = name.normalize("NFKC").toLowerCase();
-      if (key && !suggestions.has(key)) suggestions.set(key, { name, group, color });
+      const key2 = name.normalize("NFKC").toLowerCase();
+      if (key2 && !suggestions.has(key2)) suggestions.set(key2, { name, group, color });
     }
   }
   return [...suggestions.values()];
@@ -13701,15 +15038,9 @@ var LexisRestoreModal = class extends import_obsidian39.Modal {
       void (async () => {
         await this.app.fileManager.processFrontMatter(this.file, (frontmatter) => {
           delete frontmatter["lexis-status"];
-          delete frontmatter["lexis-s"];
-          delete frontmatter["lexis-d"];
-          delete frontmatter["lexis-due"];
-          delete frontmatter["lexis-last"];
-          delete frontmatter["lexis-reps"];
-          delete frontmatter["lexis-lapses"];
         });
         delete this.plugin.settings.reviewHistory[this.file.path];
-        await this.plugin.saveSettings();
+        await saveNoteSchedule(this.plugin, this.file.path, {});
         await this.plugin.rebuildIndex(false);
         new import_obsidian39.Notice(this.plugin.t("restore.resetDone", { word: this.file.basename }));
         this.close();
@@ -13735,8 +15066,8 @@ var LexisPluginBase = class extends import_obsidian40.Plugin {
 // src/plugin-dictionary.ts
 var import_obsidian41 = require("obsidian");
 var LexisPluginDictionary = class extends LexisPluginBase {
-  t(key, vars) {
-    return this.i18n ? this.i18n.t(key, vars) : key;
+  t(key2, vars) {
+    return this.i18n ? this.i18n.t(key2, vars) : key2;
   }
   async saveSettings() {
     this._dictionaryScopes = null;
@@ -13753,20 +15084,20 @@ var LexisPluginDictionary = class extends LexisPluginBase {
     }
     this.app.workspace.containerEl.ownerDocument.body?.classList.toggle("lexis-show-review-metadata", !!this.settings.showReviewMetadata);
   }
-  parseTagRulesText(text) {
+  parseTagRulesText(text2) {
     const rules = [];
-    for (const line of (text || "").split("\n")) {
+    for (const line of (text2 || "").split("\n")) {
       const m = /^\s*#?([^:：]+)[:：]\s*(\S+)(?:\s+(wavy|underline|background))?\s*$/.exec(line);
       if (m) rules.push({ tag: m[1].trim(), color: m[2].trim(), style: m[3] || "" });
     }
     return rules;
   }
   // ---------- 出处 & 相关词 ----------
-  parseFolders(text) {
-    return (text || "").split(/[,，\n]/).map((s) => this.normalizeFolder(s)).filter(Boolean);
+  parseFolders(text2) {
+    return (text2 || "").split(/[,，\n]/).map((s) => this.normalizeFolder(s)).filter(Boolean);
   }
-  parseTags(text) {
-    return (text || "").split(/[,，;；\s]+/).map((s) => s.trim().replace(/^#/, "").toLowerCase()).filter(Boolean);
+  parseTags(text2) {
+    return (text2 || "").split(/[,，;；\s]+/).map((s) => s.trim().replace(/^#/, "").toLowerCase()).filter(Boolean);
   }
   vocabTagSet() {
     const tags = new Set(this.parseTags(this.settings.vocabTags));
@@ -13855,13 +15186,13 @@ var LexisPluginDictionary = class extends LexisPluginBase {
     if (sent.length > 220) sent = sent.slice(0, 220) + "\u2026";
     return sent;
   }
-  async findOccurrences(word) {
-    const key = word.toLowerCase();
-    if (this._occCache.has(key)) return this._occCache.get(key);
+  async findOccurrences(word, options) {
+    const key2 = word.toLowerCase();
+    if (this._occCache.has(key2)) return this._occCache.get(key2);
     const limit = this.settings.occurrenceLimit || 6;
     const scope = this.parseFolders(this.settings.occurrenceFolders);
-    const results = await this.occurrenceSearch.find(word, { limit, scope, includePdf: this.settings.includePdfOccurrences !== false });
-    this._occCache.set(key, results);
+    const results = await this.occurrenceSearch.find(word, { limit, scope, includePdf: this.settings.includePdfOccurrences !== false, signal: options?.signal });
+    if (!options?.signal?.aborted) this._occCache.set(key2, results);
     return results;
   }
   findRelated(file) {
@@ -13877,6 +15208,7 @@ var LexisPluginDictionary = class extends LexisPluginBase {
     return [...set].map((p) => this.app.vault.getAbstractFileByPath(p)).filter((file2) => file2 instanceof import_obsidian41.TFile);
   }
   async findTypedRelations(file) {
+    if (this.relationGraph) return this.relationGraph.findTypedRelations(file);
     const out = {}, inc = {};
     const put = (bag, type, tf) => {
       if (!tf || tf.path === file.path) return;
@@ -13891,15 +15223,18 @@ var LexisPluginDictionary = class extends LexisPluginBase {
     } catch {
     }
     const resolved = this.app.metadataCache.resolvedLinks || {};
+    const incomingFiles = [];
     for (const src in resolved) {
       if (!this.inVocabFolder(src) || src === file.path || !resolved[src][file.path]) continue;
       const srcFile = this.app.vault.getAbstractFileByPath(src);
-      if (!(srcFile instanceof import_obsidian41.TFile)) continue;
+      if (srcFile instanceof import_obsidian41.TFile) incomingFiles.push(srcFile);
+    }
+    await Promise.all(incomingFiles.map(async (srcFile) => {
       try {
         const raw = await this.app.vault.cachedRead(srcFile);
         let matched = false;
         for (const { type, target } of parseSectionLinks(raw)) {
-          const tf = this.app.metadataCache.getFirstLinkpathDest(target, src);
+          const tf = this.app.metadataCache.getFirstLinkpathDest(target, srcFile.path);
           if (tf && tf.path === file.path) {
             put(inc, type, srcFile);
             matched = true;
@@ -13908,7 +15243,7 @@ var LexisPluginDictionary = class extends LexisPluginBase {
         if (!matched) put(inc, "\u76F8\u5173", srcFile);
       } catch {
       }
-    }
+    }));
     const toArr = (bag) => {
       const result = {};
       for (const type in bag) result[type] = [...bag[type].entries()].map(([path, basename]) => ({ path, basename }));
@@ -14030,10 +15365,10 @@ function pluginDictionaryDescriptors() {
 }
 
 // src/plugin-review.ts
-var import_obsidian45 = require("obsidian");
+var import_obsidian47 = require("obsidian");
 
 // src/review-view.ts
-var import_obsidian43 = require("obsidian");
+var import_obsidian45 = require("obsidian");
 
 // src/review-progress-bar.ts
 function renderReviewProgressBar(parent, progress, t) {
@@ -14146,6 +15481,7 @@ function renderReviewActions(container, host, view) {
     const keys = reviewItemKeys(item);
     const position = view.pos;
     const menu = new import_obsidian42.Menu();
+    if (item.syntax && view.reviseCurrent) menu.addItem((entry) => entry.setTitle(host.t("review.revise")).setIcon("pencil").onClick(() => view.reviseCurrent?.()));
     menu.addItem((entry) => entry.setTitle(host.t("review.lowerPriority")).setIcon("arrow-down").onClick(async () => {
       more.disabled = true;
       try {
@@ -14160,7 +15496,7 @@ function renderReviewActions(container, host, view) {
         more.disabled = false;
       }
     }));
-    if (keys.some((key) => host.settings.reviewPriorities?.[key])) {
+    if (keys.some((key2) => host.settings.reviewPriorities?.[key2])) {
       menu.addItem((entry) => entry.setTitle(host.t("review.resetPriority")).setIcon("rotate-ccw").onClick(async () => {
         try {
           await changeReviewPriority(host.settings, keys, false, () => host.saveSettings());
@@ -14268,9 +15604,286 @@ function renderBatchContinuation(parent, options, batch, t, configure) {
   if (remaining) actions.createEl("button", { text: t("setup.remaining", { count: remaining }), attr: { type: "button" } }).onclick = () => configure({ ...base, batchSize: null, targetKeys: [...new Set(batch.remaining.flatMap(reviewItemKeys))], excludedKeys: [.../* @__PURE__ */ new Set([...options.excludedKeys || [], ...keys])] });
 }
 
+// src/review-peek.ts
+var import_obsidian43 = require("obsidian");
+function reviewPeekSection(markdown, line) {
+  const rows = markdown.replace(/\r\n?/g, "\n").split("\n");
+  if (!Number.isInteger(line) || line < 0 || line >= rows.length) return "";
+  const codeMasked = maskExcludedLines(rows.join("\n"));
+  const boundary = (index) => !rows[index]?.trim() || /^ {0,3}#{1,6}(?:\s|$)/.test(codeMasked[index]);
+  let start = line, end = line + 1;
+  while (start > 0 && !boundary(start - 1)) start--;
+  while (end < rows.length && !boundary(end)) end++;
+  return rows.slice(start, end).join("\n");
+}
+function renderReviewPeek(parent, item, app, t, render, onPeek, skip, openSource) {
+  const details = parent.createEl("details", { cls: "lexis-rv-peek" });
+  details.createEl("summary", { text: t("review.peek"), attr: { "aria-keyshortcuts": "C" } });
+  const controls = details.createDiv({ cls: "lexis-rv-peek-controls" });
+  const whole = controls.createEl("button", { text: t("review.peekWhole"), attr: { type: "button" } });
+  const nearby = item.syntax ? controls.createEl("button", { text: t("review.peekNearby"), attr: { type: "button" } }) : null;
+  controls.createEl("button", { text: t("review.openSource"), attr: { type: "button" } }).onclick = openSource;
+  const assisted = details.createDiv({ cls: "lexis-dim lexis-rv-peek-controls" });
+  assisted.hidden = true;
+  assisted.createSpan({ text: t("review.peekAssisted") });
+  assisted.createEl("button", { text: t("review.peekSkip"), attr: { type: "button" } }).onclick = skip;
+  const content = details.createDiv({ cls: "markdown-rendered lexis-rv-peek-content" });
+  let source = null;
+  let component = null;
+  let request = 0;
+  const release = () => {
+    request++;
+    if (component) component.unload();
+    component = null;
+  };
+  const load = async (paragraph) => {
+    release();
+    const id = request;
+    whole.setAttribute("aria-pressed", String(!paragraph));
+    nearby?.setAttribute("aria-pressed", String(paragraph));
+    content.setText(t("common.loading"));
+    try {
+      source ||= app.vault.cachedRead(item.file);
+      const markdown = await source;
+      if (id !== request || !details.isConnected || !details.open) return;
+      const wholeNote = markdown.replace(/^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "");
+      const excerpt = paragraph && item.syntax ? reviewPeekSection(markdown, item.syntax.line) : wholeNote;
+      if (!excerpt.trim()) {
+        content.setText(t("common.empty"));
+        return;
+      }
+      const output = content.createDiv();
+      content.replaceChildren(output);
+      component = new import_obsidian43.Component();
+      component.load();
+      await render(app, excerpt, output, item.file.path, component);
+    } catch {
+      source = null;
+      if (id === request) content.setText(t("review.peekFailed"));
+    }
+  };
+  details.addEventListener("toggle", () => {
+    if (details.open) {
+      assisted.hidden = !onPeek();
+      void load(false);
+    } else release();
+  });
+  whole.onclick = () => {
+    void load(false);
+  };
+  if (nearby) nearby.onclick = () => {
+    void load(true);
+  };
+  return release;
+}
+
+// src/review-rewrite.ts
+function needsReviewRewrite(history = []) {
+  const firstGrades = /* @__PURE__ */ new Map();
+  for (const event of history) if (event.grade >= 1 && event.grade <= 4 && !firstGrades.has(event.date)) firstGrades.set(event.date, event.grade);
+  const recent = [...firstGrades].sort(([a], [b]) => b.localeCompare(a)).slice(0, 5).map(([, grade]) => grade);
+  return recent[0] === 1 && recent.filter((grade) => grade === 1).length >= 4;
+}
+function renderRewriteHint(parent, t, edit, suspend) {
+  const hint = parent.createDiv({ cls: "lexis-rv-peek-controls lexis-rv-rewrite" });
+  hint.createSpan({ text: t("review.rewriteHint") });
+  const action = (key2, run) => {
+    hint.createEl("button", { text: t(key2), attr: { type: "button" } }).onclick = run;
+  };
+  action("review.rewriteOpen", edit);
+  action("review.rewriteContinue", () => hint.remove());
+  action("review.suspend", suspend);
+}
+
+// src/review-revision-modal.ts
+var import_obsidian44 = require("obsidian");
+
+// src/review-revision.ts
+var reviewRevisionTemplates = (settings) => ({
+  inline: settings.flashcardInlineTemplate,
+  bidirectional: settings.flashcardBidirectionalTemplate,
+  block: settings.flashcardBlockTemplate,
+  cloze: settings.flashcardClozeTemplate
+});
+function prepareReviewRevision(markdown, path, ids, templates, options) {
+  const parsed = parseSyntaxCards(markdown, path, templates, options);
+  const first = parsed.find((card) => card.id === ids[0]);
+  if (!first) return null;
+  const group = parsed.filter((card) => card.line < first.endLine && card.endLine > first.line);
+  if (group.some((card) => card.line !== first.line || card.endLine !== first.endLine || card.kind !== first.kind) || !ids.every((id) => group.some((card) => card.id === id))) return null;
+  const starts = [0, ...[...markdown.matchAll(/\r\n|\n|\r/g)].map((match) => match.index + match[0].length)];
+  const start = starts[first.line], end = starts[first.endLine] ?? markdown.length;
+  const full = markdown.slice(start, end), terminator = /(?:\r\n|\n|\r)$/.exec(full)?.[0] || "";
+  const source = full.slice(0, full.length - terminator.length);
+  const groupIds = new Set(group.map((card) => card.id));
+  const unrelated = parsed.filter((card) => !groupIds.has(card.id)).map((card) => [card.id, card.front, card.back]);
+  return {
+    source,
+    revise(value) {
+      const normalized3 = value.replace(/\r\n?|\n/g, "\n").replace(/\n+$/, "");
+      const replacement = normalized3.replaceAll("\n", /\r\n|\n|\r/.exec(full)?.[0] || "\n");
+      const next = markdown.slice(0, start) + replacement + terminator + markdown.slice(end);
+      const last = first.line + normalized3.split("\n").length;
+      const nextParsed = parseSyntaxCards(next, path, templates, options);
+      const revised = nextParsed.filter((card) => card.line < last && card.endLine > first.line);
+      const rest = nextParsed.filter((card) => card.line >= last || card.endLine <= first.line).map((card) => [card.id, card.front, card.back]);
+      if (JSON.stringify(rest) !== JSON.stringify(unrelated)) return null;
+      if (!revised.length || revised.some((card) => card.line !== first.line || card.endLine !== last || card.kind !== first.kind)) return null;
+      const restIds = new Set(rest.map((card) => card[0]));
+      if (revised.some((card) => restIds.has(card.id))) return null;
+      const reused = revised.some((card, index) => groupIds.has(card.id) && card.id !== group[index]?.id);
+      const ambiguousCloze = first.kind === "cloze" && group.length > 1 && group.some((card, index) => card.clozeAnswer !== revised[index]?.clozeAnswer);
+      const pairs = !reused && !ambiguousCloze && group.length === revised.length ? group.map((card, index) => ({ oldId: card.id, newId: revised[index].id })) : null;
+      return { markdown: next, ids: revised.map((card) => card.id), pairs };
+    }
+  };
+}
+function reviseSessionKeys(keys, pairs) {
+  if (!keys || !pairs?.length) return keys;
+  const map = new Map(pairs.map(({ oldId, newId }) => [key(oldId), key(newId)]));
+  return [...new Set(keys.map((value) => map.get(value) ?? value))];
+}
+var key = (id) => `syntax:${id}`;
+function revisionHasHistory(settings, id) {
+  const k = key(id);
+  return !!(settings.syntaxCardStates[id] || settings.reviewHistory[k]?.length || settings.reviewEvents.some((event) => event.memberKeys.includes(k)) || settings.suspendedReviewItems[k] || Object.values(settings.reviewPracticeProgress || {}).some((progress) => progress.counts[k] != null));
+}
+function rebindReviewRevision(settings, pairs, path) {
+  const changes = pairs.filter((pair) => pair.oldId !== pair.newId);
+  if (new Set(pairs.map((pair) => pair.newId)).size !== pairs.length || changes.some((pair) => revisionHasHistory(settings, pair.newId))) return null;
+  const draft = learningData(settings);
+  const move = (map, oldKey, newKey) => {
+    if (Object.prototype.hasOwnProperty.call(map, oldKey)) {
+      map[newKey] = map[oldKey];
+      delete map[oldKey];
+    }
+  };
+  for (const { oldId, newId } of changes) {
+    const from = key(oldId), to = key(newId);
+    move(draft.syntaxCardStates, oldId, newId);
+    move(draft.reviewHistory, from, to);
+    move(draft.reviewPriorities, from, to);
+    move(draft.suspendedReviewItems, from, to);
+    move(draft.reviewAddedAt, from, to);
+    move(draft.reviewCardMeta, from, to);
+    if (draft.reviewCardMeta[to]) draft.reviewCardMeta[to].filePath = path;
+    renamePracticeKey(draft, from, to);
+    for (const event of draft.reviewEvents) if (event.memberKeys.includes(from)) {
+      event.memberKeys = event.memberKeys.map((member) => member === from ? to : member);
+    }
+  }
+  return draft;
+}
+
+// src/review-revision-modal.ts
+var ReviewRevisionModal = class extends import_obsidian44.Modal {
+  constructor(app, host, item, inlineEntryDelimiter, onSaved) {
+    super(app);
+    this.host = host;
+    this.item = item;
+    this.inlineEntryDelimiter = inlineEntryDelimiter;
+    this.onSaved = onSaved;
+    this.pending = false;
+  }
+  onOpen() {
+    this.setTitle(this.host.t("review.revise"));
+    void this.load();
+  }
+  async load() {
+    const root = this.contentEl;
+    const tr = (key2) => this.host.t(key2);
+    const hint = root.createDiv({ text: tr("common.loading") });
+    const file = this.item.file;
+    const path = file.path;
+    const ids = this.item.syntax?.memberIds || [];
+    const templates = reviewRevisionTemplates(this.host.settings);
+    try {
+      const baseline = await this.app.vault.read(file);
+      if (!hint.isConnected) return;
+      const prepared = prepareReviewRevision(baseline, path, ids, templates, { inlineEntryDelimiter: this.inlineEntryDelimiter });
+      if (!prepared) {
+        hint.setText(tr("review.reviseAmbiguous"));
+        return;
+      }
+      hint.setText(tr("review.reviseHint"));
+      this.modalEl.addClass("lexis-quick-edit-modal");
+      const text2 = root.createEl("textarea", { cls: "lexis-quick-edit-textarea", attr: { "aria-label": tr("review.revise") } });
+      text2.value = prepared.source;
+      const row = root.createDiv({ cls: "modal-button-container" });
+      row.createEl("button", { text: tr("common.cancel") }).onclick = () => this.close();
+      const keep = row.createEl("button", { text: tr("review.reviseKeep"), cls: "mod-cta" });
+      const fresh = row.createEl("button", { text: tr("review.reviseFresh") });
+      const update = () => {
+        keep.disabled = fresh.disabled = this.pending || !text2.value.trim() || text2.value === prepared.source;
+      };
+      const save = async (inherit) => {
+        if (this.pending) return;
+        const next = prepared.revise(text2.value);
+        if (!next || inherit && !next.pairs) {
+          hint.setText(tr("review.reviseAmbiguous"));
+          return;
+        }
+        const retained = new Set(next.pairs?.filter((pair) => pair.oldId === pair.newId).map((pair) => pair.newId) || []);
+        if (next.ids.some((id) => !retained.has(id) && revisionHasHistory(this.host.settings, id))) {
+          hint.setText(tr("review.reviseCollision"));
+          return;
+        }
+        this.pending = text2.disabled = true;
+        update();
+        let written = false;
+        let committed = false;
+        try {
+          await this.app.vault.process(file, (current) => {
+            if (file.path !== path || current !== baseline || JSON.stringify(reviewRevisionTemplates(this.host.settings)) !== JSON.stringify(templates)) return current;
+            written = true;
+            return next.markdown;
+          });
+          if (!written) {
+            hint.setText(tr("popover.editConflict"));
+            return;
+          }
+          if (inherit && next.pairs) {
+            const draft = rebindReviewRevision(this.host.settings, next.pairs, path);
+            if (!draft) throw new Error("Review state changed during editing");
+            const prior = Object.fromEntries(LEARNING_FIELDS.map((field) => [field, this.host.settings[field]]));
+            Object.assign(this.host.settings, draft);
+            try {
+              await this.host.saveSettings();
+            } catch (error) {
+              for (const field of LEARNING_FIELDS) if (this.host.settings[field] === draft[field])
+                Object.assign(this.host.settings, { [field]: prior[field] });
+              throw error;
+            }
+          }
+          committed = true;
+          this.close();
+          await this.onSaved(next.pairs);
+        } catch {
+          new import_obsidian44.Notice(tr(committed ? "review.reviseRefreshFailed" : written ? "review.revisePartial" : "review.reviseFailed"));
+          if (written) this.close();
+        } finally {
+          this.pending = text2.disabled = false;
+          update();
+        }
+      };
+      text2.addEventListener("input", update);
+      keep.onclick = () => {
+        void save(true);
+      };
+      fresh.onclick = () => {
+        void save(false);
+      };
+      update();
+      text2.focus();
+    } catch {
+      hint.setText(tr("review.reviseFailed"));
+    }
+  }
+};
+
 // src/review-view.ts
 var errorMessage6 = (error) => error instanceof Error ? error.message : typeof error === "string" ? error : "Unknown error";
-var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderLexisMarkdown2 }) => class LexisReviewView extends import_obsidian43.ItemView {
+var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderLexisMarkdown2 }) => class LexisReviewView extends import_obsidian45.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.batch = null;
@@ -14283,6 +15896,7 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
     this._frontComp = null;
     this._imagePreview = null;
     this.grading = false;
+    this.assisted = false;
     this.mobileLayout = null;
     this.navigation = true;
     this.plugin = plugin;
@@ -14314,7 +15928,7 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
       mode: () => this.plugin.settings.reviewLinkMode || "current",
       sourcePath: () => this.currentItem?.file.path || "",
       saveSession: () => this.saveSession(),
-      failed: (error) => new import_obsidian43.Notice(this.plugin.t("review.openLinkFailed", { error: errorMessage6(error) }))
+      failed: (error) => new import_obsidian45.Notice(this.plugin.t("review.openLinkFailed", { error: errorMessage6(error) }))
     }, this, this.contentEl);
     const saved = this.plugin.takeReviewSession(this.leaf);
     if (!saved) {
@@ -14328,16 +15942,20 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
     this.options = saved.options;
     this.batch = saved.batch || null;
     this.render();
+    this.assisted = !!saved.assisted;
+    if (this.assisted && this.currentItem && this.rateBar) this.renderRateButtons(this.currentItem);
     if (saved.revealed) await this.reveal();
   }
   async onClose() {
     this.saveSession();
+    this.disposePeek?.();
     this.mobileLayout?.dispose();
     if (this._comp) this._comp.unload();
     if (this._frontComp) this._frontComp.unload();
     this.closeImagePreview();
   }
   async refresh() {
+    this.disposePeek?.();
     this.contentEl.empty();
     this.contentEl.createDiv({ cls: "lexis-rv-loading", text: this.plugin.t("common.loading") });
     const pool = await this.plugin.buildQueue({ ...this.options, batchSize: null, targetKeys: void 0, dailyCardLimit: void 0 });
@@ -14351,6 +15969,8 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
     this.render();
   }
   render() {
+    this.disposePeek?.();
+    this.disposePeek = void 0;
     const c = this.contentEl;
     c.empty();
     this.rateBar = null;
@@ -14373,10 +15993,11 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
       this._frontComp = null;
     }
     this.revealed = false;
+    this.assisted = false;
     const item = this.currentItem = this.queue[this.pos];
     const topbar = c.createDiv({ cls: "lexis-rv-topbar" });
     if (this.options.mode === "cram" && this.batch) topbar.createDiv({ cls: "lexis-dim", text: this.plugin.t("setup.round", { round: this.batch.round, rounds: this.batch.rounds }) });
-    renderReviewProgressBar(topbar, this.sessionProgress(), (key, vars) => this.plugin.t(key, vars));
+    renderReviewProgressBar(topbar, this.sessionProgress(), (key2, vars) => this.plugin.t(key2, vars));
     const topbtns = topbar.createDiv({ cls: "lexis-rv-topbtns" });
     if (this.undoStack.length) {
       const ub = topbtns.createEl("button", { cls: "lexis-rv-undo", text: `\u21A9 ${this.plugin.t("review.undo")}` });
@@ -14434,6 +16055,22 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
     }
     this.backEl = card.createDiv({ cls: "lexis-rv-back" });
     this.backEl.setCssStyles({ display: "none" });
+    if (this.options.mode !== "cram" && !this.isMultiCloze(item) && needsReviewRewrite(item.card.history)) renderRewriteHint(
+      card,
+      (key2) => this.plugin.t(key2),
+      () => {
+        void this.openSource(item);
+      },
+      () => {
+        void this.suspend();
+      }
+    );
+    this.disposePeek = renderReviewPeek(card, item, this.app, (key2) => this.plugin.t(key2), renderLexisMarkdown2, () => {
+      if (!this.revealed) this.assisted = true;
+      return this.assisted;
+    }, () => this.skip(), () => {
+      void this.openSource(item);
+    });
     if (this.isMultiCloze(item)) {
       this.showBtn = c.createDiv({ cls: "lexis-rv-show-actions" });
       const one = this.showBtn.createEl("button", { cls: "mod-cta lexis-rv-show", text: this.plugin.t("review.showOne") });
@@ -14461,11 +16098,15 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
   }
   renderRateButtons(item) {
     this.rateBar.empty();
+    if (this.assisted) {
+      this.rateBar.createEl("button", { cls: "lexis-rv-btn", text: this.plugin.t("review.peekSkip") }).onclick = () => this.skip();
+      return;
+    }
     const grades = [[1, "review.again"], [2, "review.hard"], [3, "review.good"], [4, "review.easy"]];
-    for (const [g, key] of grades) {
+    for (const [g, key2] of grades) {
       const ivl = this.options.mode === "cram" ? null : this.plugin.scheduleCard(item.card, g).interval;
       const b = this.rateBar.createEl("button", { cls: "lexis-rv-btn lexis-rv-g" + g });
-      b.createSpan({ cls: "lexis-rv-label", text: `${this.plugin.t(key)} (${g})` });
+      b.createSpan({ cls: "lexis-rv-label", text: `${this.plugin.t(key2)} (${g})` });
       if (ivl != null) b.createSpan({ cls: "lexis-rv-ivl", text: this.plugin.humanInterval(ivl) });
       b.addEventListener("click", () => {
         void this.grade(g);
@@ -14477,9 +16118,10 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
   }
   async showAnswer(mode) {
     const item = this.currentItem;
-    if (this.isMultiCloze(item)) {
+    if (item && this.isMultiCloze(item)) {
       const selected = chooseClozeRevealMode(item, mode);
-      this.queue.splice(this.pos, 1, selected.current, ...selected.remaining);
+      if (this.options.mode === "cram") this.queue.splice(this.pos, 1, selected.current, ...selected.remaining);
+      else spreadSplitSiblings(this.queue, this.pos, selected.current, selected.remaining);
       this.currentItem = selected.current;
       this.renderRateButtons(selected.current);
       if (this.wordEl) await this.renderSyntaxFront(this.wordEl, selected.current);
@@ -14488,6 +16130,7 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
   }
   async reveal() {
     if (this.revealed) return;
+    if (this.assisted && this.currentItem) this.renderRateButtons(this.currentItem);
     this.revealed = true;
     this.showBtn.setCssStyles({ display: "none" });
     this.backEl.setCssStyles({ display: "" });
@@ -14495,7 +16138,7 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
     this.updateMobileReviewLayout();
     try {
       if (this._comp) this._comp.unload();
-      this._comp = new import_obsidian43.Component();
+      this._comp = new import_obsidian45.Component();
       this._comp.load();
       const item = this.currentItem;
       if (!item) return;
@@ -14529,9 +16172,9 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
     this.mobileLayout?.update();
   }
   async grade(g) {
-    if (this.grading) return;
+    if (this.grading || this.assisted) return;
     if (!this.revealed) {
-      new import_obsidian43.Notice(this.plugin.t("review.revealFirst"));
+      new import_obsidian45.Notice(this.plugin.t("review.revealFirst"));
       return;
     }
     const item = this.currentItem;
@@ -14560,7 +16203,7 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
       this.pos++;
       this.render();
     } catch (err) {
-      new import_obsidian43.Notice(this.plugin.t("review.gradeFailed", { error: errorMessage6(err) }));
+      new import_obsidian45.Notice(this.plugin.t("review.gradeFailed", { error: errorMessage6(err) }));
       console.error("[Lexis] grade error", err);
     } finally {
       this.grading = false;
@@ -14569,7 +16212,7 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
   async undo() {
     const u = this.undoStack.pop();
     if (!u) {
-      new import_obsidian43.Notice(this.plugin.t("review.nothingUndo"));
+      new import_obsidian45.Notice(this.plugin.t("review.nothingUndo"));
       return;
     }
     try {
@@ -14599,7 +16242,7 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
       this.reviewed = Math.max(0, this.reviewed - 1);
       this.render();
     } catch (err) {
-      new import_obsidian43.Notice(this.plugin.t("review.undoFailed", { error: errorMessage6(err) }));
+      new import_obsidian45.Notice(this.plugin.t("review.undoFailed", { error: errorMessage6(err) }));
     }
   }
   saveSession() {
@@ -14608,18 +16251,29 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
       pos: this.pos,
       reviewed: this.reviewed,
       revealed: this.revealed,
+      assisted: this.assisted,
       undoStack: this.undoStack,
       options: this.options,
       batch: this.batch || void 0
     });
   }
   async openSource(item) {
+    if (!this.revealed) this.assisted = true;
     const leaf = await this.reviewNavigation.openFile(item.file);
-    if (item.syntax && leaf.view instanceof import_obsidian43.MarkdownView) {
+    if (item.syntax && leaf.view instanceof import_obsidian45.MarkdownView) {
       const position = { line: item.syntax.line, ch: 0 };
       leaf.view.editor.setCursor(position);
       leaf.view.editor.scrollIntoView({ from: position, to: position }, true);
     }
+  }
+  reviseCurrent() {
+    const item = this.currentItem;
+    if (!item?.syntax || this.grading) return;
+    const delimiter = this.plugin.isInlineSourceFile?.(item.file) ? this.plugin.settings.inlineEntryDelimiter : void 0;
+    new ReviewRevisionModal(this.app, this.plugin, item, delimiter, (pairs) => {
+      this.options = { ...this.options, targetKeys: reviseSessionKeys(this.options.targetKeys, pairs) };
+      return this.refresh();
+    }).open();
   }
   onKey(e) {
     if (this.app.workspace.getMostRecentLeaf() !== this.leaf) return;
@@ -14643,6 +16297,14 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
       return;
     }
     if (this.pos >= this.queue.length) return;
+    if (e.key.toLowerCase() === "c" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const peek = this.contentEl.querySelector(".lexis-rv-peek");
+      if (peek) {
+        e.preventDefault();
+        peek.open = !peek.open;
+      }
+      return;
+    }
     if (e.code === "Space") {
       e.preventDefault();
       if (!this.revealed) void this.showAnswer("one");
@@ -14659,7 +16321,7 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
     wordEl.addClass("lexis-rv-cloze");
     wordEl.empty();
     if (this._frontComp) this._frontComp.unload();
-    this._frontComp = new import_obsidian43.Component();
+    this._frontComp = new import_obsidian45.Component();
     this._frontComp.load();
     const cloze = this.plugin.buildCloze(ex, item.file.basename);
     await renderLexisMarkdown2(this.app, cloze, wordEl, item.file.path, this._frontComp);
@@ -14669,7 +16331,7 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
     wordEl.empty();
     wordEl.removeClass("is-cloze");
     if (this._frontComp) this._frontComp.unload();
-    this._frontComp = new import_obsidian43.Component();
+    this._frontComp = new import_obsidian45.Component();
     this._frontComp.load();
     let markdown = displayedSyntaxFront(item.syntax.front, item.syntax.kind);
     if (item.syntax.kind === "cloze") {
@@ -14694,7 +16356,7 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
     if (!this.isContextCard(item) || this.currentItem !== item) return;
     wordEl.empty();
     if (this._frontComp) this._frontComp.unload();
-    this._frontComp = new import_obsidian43.Component();
+    this._frontComp = new import_obsidian45.Component();
     this._frontComp.load();
     await this.plugin.renderNoteInto(wordEl, item.file, this._frontComp, true, true);
   }
@@ -14708,7 +16370,8 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
   }
   skip() {
     if (this.pos >= this.queue.length) return;
-    this.queue.push(this.queue[this.pos]);
+    if (this.assisted) this.batch?.deferWithoutGrading(this.queue[this.pos]);
+    else this.queue.push(this.queue[this.pos]);
     this.pos++;
     this.render();
   }
@@ -14719,12 +16382,12 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
       this.pos++;
       this.render();
     } catch (err) {
-      new import_obsidian43.Notice(this.plugin.t("review.suspendFailed", { error: errorMessage6(err) }));
+      new import_obsidian45.Notice(this.plugin.t("review.suspendFailed", { error: errorMessage6(err) }));
     }
   }
   renderDone(c) {
     const progress = this.sessionProgress();
-    renderReviewProgressBar(c, progress, (key, vars) => this.plugin.t(key, vars));
+    renderReviewProgressBar(c, progress, (key2, vars) => this.plugin.t(key2, vars));
     const d = c.createDiv({ cls: "lexis-rv-done" });
     d.createDiv({ cls: "lexis-rv-done-emoji", text: "\u{1F389}" });
     d.createDiv({ text: progress.completed ? this.plugin.t("review.done", { count: progress.completed }) : this.plugin.t("review.noneDue") });
@@ -14735,7 +16398,7 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
         void this.refresh();
       };
     }
-    renderBatchContinuation(d, this.options, this.batch, (key, vars) => this.plugin.t(key, vars), (options) => this.plugin.configureReview(options));
+    renderBatchContinuation(d, this.options, this.batch, (key2, vars) => this.plugin.t(key2, vars), (options) => this.plugin.configureReview(options));
     this.plugin.renderHeatmap(d.createDiv({ cls: "lexis-hm-wrap" }));
     const isPhone = isMobileReview(this.containerEl.doc);
     c.setCssStyles({ paddingBottom: isPhone ? "" : `${this.plugin.settings.reviewBottomSpace ?? 70}px` });
@@ -14750,8 +16413,8 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
 var LexisReviewView = createReviewView({ reviewViewType: LEXIS_REVIEW_VIEW, todayStr: todayString, renderLexisMarkdown });
 
 // src/review-start-modal.ts
-var import_obsidian44 = require("obsidian");
-var ReviewStartModal = class extends import_obsidian44.Modal {
+var import_obsidian46 = require("obsidian");
+var ReviewStartModal = class extends import_obsidian46.Modal {
   constructor(app, host, options = { dictionaryIds: null, content: "syntax", mode: "cram", batchSize: null, rounds: 1 }, lockedFile) {
     super(app);
     this.host = host;
@@ -14764,9 +16427,9 @@ var ReviewStartModal = class extends import_obsidian44.Modal {
     this.cleanup = mountReviewSetup(this.contentEl, this.app, this.host, this.options, () => {
       start?.setDisabled(!validReviewOptions(this.options));
     }, this.lockedFile);
-    new import_obsidian44.Setting(this.contentEl).addButton((button) => button.setButtonText(this.host.t("setup.savePlan")).onClick(() => {
+    new import_obsidian46.Setting(this.contentEl).addButton((button) => button.setButtonText(this.host.t("setup.savePlan")).onClick(() => {
       if (!validReviewOptions(this.options)) {
-        new import_obsidian44.Notice(this.host.t("setup.invalid"));
+        new import_obsidian46.Notice(this.host.t("setup.invalid"));
         return;
       }
       new ReviewPlanEditor(this.app, this.host, draftReviewPlan(this.options)).open();
@@ -14779,7 +16442,7 @@ var ReviewStartModal = class extends import_obsidian44.Modal {
           this.close();
         } catch {
           button.setDisabled(false);
-          new import_obsidian44.Notice(this.host.t("common.failed"));
+          new import_obsidian46.Notice(this.host.t("common.failed"));
         }
       });
     });
@@ -14851,7 +16514,7 @@ var LexisPluginReview = class extends LexisPluginDictionary {
   }
   // 只记录主动相遇；同一词条与相遇类型在 60 秒内去重。
   recordEncounter(file, type) {
-    if (!(file instanceof import_obsidian45.TFile)) return;
+    if (!(file instanceof import_obsidian47.TFile)) return;
     const k = file.path;
     const now = Date.now();
     const dedupKey = k + ":" + type;
@@ -14928,32 +16591,22 @@ var LexisPluginReview = class extends LexisPluginDictionary {
     this._encSaveTimer = 0;
   }
   // 悬停 = 一次失败的提取(没想起来才要查)。这个词的到期日如果还很远,说明"排期偏晚了",拉近一点提醒尽快复习——
-  // 只挪 lexis-due,绝不碰 stability/difficulty,也不伪造一次复习评分(FSRS 内部状态只能由真实复习事件驱动)。
+  // 只调整侧车数据的到期日，不碰稳定性、难度或评分记录。
   async hoverFeedback(file) {
-    if (!this.settings.hoverFeedback || !(file instanceof import_obsidian45.TFile)) return;
+    if (!this.settings.hoverFeedback || !(file instanceof import_obsidian47.TFile)) return;
     if (this.readLifecycle(file).archived) return;
-    const fm = this.app.metadataCache.getFileCache(file)?.frontmatter || {};
-    if (fm["lexis-s"] == null || !fm["lexis-due"]) return;
+    const card = noteScheduleForFile(this, file);
+    if (card.s == null || !card.due) return;
     const today = todayString();
-    const rawDue = fm["lexis-due"];
-    if (typeof rawDue !== "string" && typeof rawDue !== "number") return;
-    const due = String(rawDue).slice(0, 10);
+    const due = card.due.slice(0, 10);
     const threshold = addDaysString(today, this.settings.hoverFeedbackDays ?? 3);
     if (due <= threshold) return;
-    await this.app.fileManager.processFrontMatter(file, (fm2) => {
-      fm2["lexis-due"] = today;
-    });
+    await saveNoteSchedule(this, file.path, { ...card, due: today });
   }
   // ---------- FSRS 调度 ----------
   readCard(file) {
-    const fm = this.app.metadataCache.getFileCache(file)?.frontmatter || {};
     return {
-      s: typeof fm["lexis-s"] === "number" ? fm["lexis-s"] : null,
-      d: typeof fm["lexis-d"] === "number" ? fm["lexis-d"] : null,
-      due: typeof fm["lexis-due"] === "string" ? fm["lexis-due"] : null,
-      last: typeof fm["lexis-last"] === "string" ? fm["lexis-last"] : null,
-      reps: typeof fm["lexis-reps"] === "number" ? fm["lexis-reps"] : null,
-      lapses: typeof fm["lexis-lapses"] === "number" ? fm["lexis-lapses"] : null,
+      ...noteScheduleForFile(this, file),
       history: Array.isArray(this.settings.reviewHistory?.[file.path]) ? this.settings.reviewHistory[file.path] : []
     };
   }
@@ -15007,10 +16660,11 @@ var LexisPluginReview = class extends LexisPluginDictionary {
       total++;
       const fm = this.app.metadataCache.getFileCache(f)?.frontmatter || {};
       if (fm["lexis-status"] === "archived" || fm["lexis-status"] === "retired") continue;
-      if (fm["lexis-s"] == null) {
+      const schedule = noteSchedule(this.settings, f.path, fm);
+      if (schedule.s == null) {
         fresh++;
         due++;
-      } else if (!fm["lexis-due"] || String(fm["lexis-due"]).slice(0, 10) <= today) due++;
+      } else if (!schedule.due || schedule.due.slice(0, 10) <= today) due++;
     }
     return { total, due, fresh };
   }
@@ -15052,9 +16706,9 @@ var LexisPluginReview = class extends LexisPluginDictionary {
   collectArchivedFiles() {
     return this.app.vault.getMarkdownFiles().filter((file) => this.inVocabFolder(file.path) && this.readLifecycle(file).archived).sort((left, right) => left.path.localeCompare(right.path));
   }
-  async restoreSuspendedReviewItem(key) {
-    if (!this.settings.suspendedReviewItems?.[key]) return;
-    delete this.settings.suspendedReviewItems[key];
+  async restoreSuspendedReviewItem(key2) {
+    if (!this.settings.suspendedReviewItems?.[key2]) return;
+    delete this.settings.suspendedReviewItems[key2];
     await this.saveSettings();
   }
   configureReview(options) {
@@ -15118,7 +16772,7 @@ function pluginReviewDescriptors() {
 
 // src/plugin-entry.ts
 var obsidian7 = __toESM(require("obsidian"));
-var import_obsidian46 = require("obsidian");
+var import_obsidian48 = require("obsidian");
 var LexisPluginEntry = class extends LexisPluginReview {
   sanitizeName(name) {
     return (name || "").replace(/[\\/:*?"<>|#^[\]]/g, "").replace(/\s+/g, " ").trim();
@@ -15136,7 +16790,7 @@ var LexisPluginEntry = class extends LexisPluginReview {
     p = (p || "").trim();
     if (!p) return null;
     const f = this.app.vault.getAbstractFileByPath(p);
-    if (f instanceof import_obsidian46.TFile) {
+    if (f instanceof import_obsidian48.TFile) {
       try {
         return await this.app.vault.read(f);
       } catch {
@@ -15194,7 +16848,7 @@ ${next.slice(info.contentStart)}`;
       return next;
     });
     await this.rebuildIndex(false);
-    new import_obsidian46.Notice(this.t("notice.created", { word: file.basename }));
+    new import_obsidian48.Notice(this.t("notice.created", { word: file.basename }));
   }
   getSelectionSentence(editor) {
     if (!editor) return "";
@@ -15210,8 +16864,8 @@ ${next.slice(info.contentStart)}`;
     try {
       const sel = window.getSelection();
       if (!sel || !sel.anchorNode) return "";
-      const text = sel.anchorNode.textContent || "";
-      return this.extractSentence(text, sel.anchorOffset || 0);
+      const text2 = sel.anchorNode.textContent || "";
+      return this.extractSentence(text2, sel.anchorOffset || 0);
     } catch {
       return "";
     }
@@ -15241,7 +16895,7 @@ ${next.slice(info.contentStart)}`;
       word = (sel ? sel.toString() : "").trim();
     }
     if (!word) {
-      new import_obsidian46.Notice(this.t("notice.selectWord"));
+      new import_obsidian48.Notice(this.t("notice.selectWord"));
       return;
     }
     void this.addWordFromSelection(word, editor, view);
@@ -15252,17 +16906,17 @@ ${next.slice(info.contentStart)}`;
     const alias = aliasText && aliasText.normalize("NFKC").toLowerCase() !== clean.normalize("NFKC").toLowerCase() ? aliasText : "";
     const fileName = this.sanitizeName(clean);
     if (!fileName) {
-      new import_obsidian46.Notice(this.t("notice.invalidWord"));
+      new import_obsidian48.Notice(this.t("notice.invalidWord"));
       return;
     }
     const reqFolder = this.normalizeFolder(targetFolder || "");
     const folder = reqFolder && this.dictFolders().includes(reqFolder) ? reqFolder : this.primaryVocabFolder();
     const targetPath = (folder ? folder + "/" : "") + fileName + ".md";
     const target = this.app.vault.getAbstractFileByPath(targetPath);
-    let existing = target instanceof import_obsidian46.TFile ? target : null;
+    let existing = target instanceof import_obsidian48.TFile ? target : null;
     if (!existing) {
       const hit = this.index.get(this.resolveIndexKey(clean));
-      if (hit && hit.file instanceof import_obsidian46.TFile) existing = hit.file;
+      if (hit && hit.file instanceof import_obsidian48.TFile) existing = hit.file;
     }
     const srcFile = options.sourceFile !== void 0 ? options.sourceFile : view && view.file || this.app.workspace.getActiveFile();
     const sentence = options.sentence !== void 0 ? options.sentence : editor ? this.getSelectionSentence(editor) : this.getReadingSentence();
@@ -15272,7 +16926,7 @@ ${next.slice(info.contentStart)}`;
         await this.attachAlias(alias, existing);
         return;
       }
-      new import_obsidian46.Notice(this.t(options.openExisting ? "notice.exists" : "notice.existsNoOpen", { word: existing.basename }));
+      new import_obsidian48.Notice(this.t(options.openExisting ? "notice.exists" : "notice.existsNoOpen", { word: existing.basename }));
       if (options.openExisting) void this.app.workspace.getLeaf(fromPdf ? "tab" : false).openFile(existing);
       return;
     }
@@ -15298,9 +16952,9 @@ ${next.slice(info.contentStart)}`;
       this.recordEncounter(file, "add");
       await this.rebuildIndex(false);
       if (alias && !this.index.has(this.resolveIndexKey(alias))) this.index.set(this.resolveIndexKey(alias), { display: alias, file, isAlias: true, tags: this.getTags(file) });
-      new import_obsidian46.Notice(alias ? this.t("notice.aliasAdded", { alias, word: file.basename }) : this.t(fromPdf ? "notice.addedPdf" : "notice.created", { word: fileName }));
+      new import_obsidian48.Notice(alias ? this.t("notice.aliasAdded", { alias, word: file.basename }) : this.t(fromPdf ? "notice.addedPdf" : "notice.created", { word: fileName }));
     } catch (err) {
-      new import_obsidian46.Notice(this.t("notice.createFailed", { error: errorMessage5(err) }));
+      new import_obsidian48.Notice(this.t("notice.createFailed", { error: errorMessage5(err) }));
     }
   }
 };
@@ -15310,7 +16964,7 @@ function pluginEntryDescriptors() {
 }
 
 // src/annotation-images.ts
-var import_obsidian47 = require("obsidian");
+var import_obsidian49 = require("obsidian");
 var IMAGE_MIME = {
   avif: "image/avif",
   bmp: "image/bmp",
@@ -15338,7 +16992,7 @@ async function vaultImageDataUrl(app, linkPath, sourcePath2) {
   const target = String(linkPath || "").split("|")[0].trim();
   if (!target) return null;
   const file = app.metadataCache.getFirstLinkpathDest(target, sourcePath2);
-  if (!(file instanceof import_obsidian47.TFile)) return null;
+  if (!(file instanceof import_obsidian49.TFile)) return null;
   const mime = IMAGE_MIME[file.extension.toLowerCase()];
   if (!mime) return null;
   const bytes = await app.vault.readBinary(file);
@@ -15350,8 +17004,219 @@ async function vaultImageDataUrl(app, linkPath, sourcePath2) {
   return `data:${mime};base64,${btoa(binary)}`;
 }
 
+// src/relation-graph.ts
+var import_obsidian50 = require("obsidian");
+function fileStamp2(file) {
+  return `${file.stat?.mtime || 0}:${file.stat?.size || 0}`;
+}
+var RelationGraph = class {
+  constructor(host) {
+    this.host = host;
+    this.parsed = /* @__PURE__ */ new Map();
+    this._revision = 0;
+  }
+  get revision() {
+    return this._revision;
+  }
+  invalidate(path) {
+    if (path) {
+      this.parsed.delete(path);
+    } else {
+      this.parsed.clear();
+    }
+    this._revision++;
+  }
+  clear() {
+    this.parsed.clear();
+    this._revision++;
+  }
+  async sectionLinks(file) {
+    const stamp = fileStamp2(file);
+    const cached = this.parsed.get(file.path);
+    if (cached && cached.stamp === stamp) return cached.links;
+    try {
+      const raw = await this.host.app.vault.cachedRead(file);
+      const links = parseSectionLinks(raw);
+      this.parsed.set(file.path, { stamp, links });
+      return links;
+    } catch {
+      return [];
+    }
+  }
+  async findTypedRelations(file) {
+    const out = {};
+    const inc = {};
+    const put = (bag, type, target) => {
+      if (!target || target.path === file.path) return;
+      (bag[type] = bag[type] || /* @__PURE__ */ new Map()).set(target.path, target.basename);
+    };
+    const resolved = this.host.app.metadataCache.resolvedLinks || {};
+    const incomingFiles = [];
+    for (const src in resolved) {
+      if (!this.host.inVocabFolder(src) || src === file.path || !resolved[src]?.[file.path]) continue;
+      const srcFile = this.host.app.vault.getAbstractFileByPath(src);
+      if (srcFile instanceof import_obsidian50.TFile) incomingFiles.push(srcFile);
+    }
+    const [outLinks, incomingParsed] = await Promise.all([
+      this.sectionLinks(file),
+      Promise.all(incomingFiles.map(async (srcFile) => ({ srcFile, links: await this.sectionLinks(srcFile) })))
+    ]);
+    for (const { type, target } of outLinks) {
+      const dest = this.host.app.metadataCache.getFirstLinkpathDest(target, file.path);
+      if (dest && this.host.inVocabFolder(dest.path)) put(out, type, dest);
+    }
+    for (const { srcFile, links } of incomingParsed) {
+      let matched = false;
+      for (const { type, target } of links) {
+        const dest = this.host.app.metadataCache.getFirstLinkpathDest(target, srcFile.path);
+        if (dest && dest.path === file.path) {
+          put(inc, type, srcFile);
+          matched = true;
+        }
+      }
+      if (!matched) put(inc, "\u76F8\u5173", srcFile);
+    }
+    const toArr = (bag) => {
+      const result = {};
+      for (const type in bag) {
+        result[type] = [...bag[type].entries()].map(([path, basename]) => ({ path, basename }));
+      }
+      return result;
+    };
+    return { out: toArr(out), inc: toArr(inc) };
+  }
+};
+
+// src/bridge-card-cache.ts
+function estimateBytes(value) {
+  if (typeof value === "string") return value.length * 2;
+  if (!value || typeof value !== "object") return 16;
+  if (Array.isArray(value)) {
+    let total2 = 32;
+    for (const item of value) total2 += estimateBytes(item);
+    return total2;
+  }
+  let total = 32;
+  for (const [key2, item] of Object.entries(value)) {
+    total += key2.length * 2 + estimateBytes(item);
+  }
+  return total;
+}
+var BridgeCardCache = class {
+  constructor(maxCards = 128, maxCardBytes = 8 * 1024 * 1024, maxImages = 48, maxImageBytes = 6 * 1024 * 1024) {
+    this.maxCards = maxCards;
+    this.maxCardBytes = maxCardBytes;
+    this.maxImages = maxImages;
+    this.maxImageBytes = maxImageBytes;
+    this.cards = /* @__PURE__ */ new Map();
+    this.inFlight = /* @__PURE__ */ new Map();
+    this.images = /* @__PURE__ */ new Map();
+    this.cardBytes = 0;
+    this.imageBytes = 0;
+    this.generation = 0;
+  }
+  get size() {
+    return this.cards.size;
+  }
+  get retainedBytes() {
+    return this.cardBytes;
+  }
+  get(cacheKey) {
+    const entry = this.cards.get(cacheKey);
+    if (!entry) return void 0;
+    this.cards.delete(cacheKey);
+    this.cards.set(cacheKey, entry);
+    return entry.value;
+  }
+  set(cacheKey, filePath, value) {
+    this.deleteCard(cacheKey);
+    const bytes = cacheKey.length * 2 + estimateBytes(value);
+    if (bytes > this.maxCardBytes) return;
+    this.cards.set(cacheKey, { value, bytes, filePath });
+    this.cardBytes += bytes;
+    while (this.cards.size > this.maxCards || this.cardBytes > this.maxCardBytes) {
+      const oldest = this.cards.keys().next().value;
+      if (oldest === void 0) break;
+      this.deleteCard(oldest);
+    }
+  }
+  async getOrCompute(cacheKey, filePath, compute) {
+    const hit = this.get(cacheKey);
+    if (hit !== void 0) return hit;
+    const pending = this.inFlight.get(cacheKey);
+    if (pending !== void 0) return pending;
+    const startGeneration = this.generation;
+    const task = compute().then((result) => {
+      if (this.generation === startGeneration) {
+        this.set(cacheKey, filePath, result);
+      }
+      return result;
+    }).finally(() => {
+      if (this.inFlight.get(cacheKey) === task) {
+        this.inFlight.delete(cacheKey);
+      }
+    });
+    this.inFlight.set(cacheKey, task);
+    return task;
+  }
+  async getOrLoadImage(imageKey, load) {
+    const hit = this.images.get(imageKey);
+    if (hit !== void 0) {
+      this.images.delete(imageKey);
+      this.images.set(imageKey, hit);
+      return hit.value;
+    }
+    const value = await load();
+    const bytes = imageKey.length * 2 + (value ? value.length * 2 : 16);
+    if (bytes <= this.maxImageBytes) {
+      this.images.set(imageKey, { value, bytes });
+      this.imageBytes += bytes;
+      while (this.images.size > this.maxImages || this.imageBytes > this.maxImageBytes) {
+        const oldest = this.images.keys().next().value;
+        if (oldest === void 0) break;
+        const removed = this.images.get(oldest);
+        if (removed) this.imageBytes -= removed.bytes;
+        this.images.delete(oldest);
+      }
+    }
+    return value;
+  }
+  invalidate(filePath) {
+    this.generation++;
+    if (!filePath) {
+      this.cards.clear();
+      this.cardBytes = 0;
+      return;
+    }
+    for (const [key2, entry] of [...this.cards]) {
+      if (entry.filePath === filePath) this.deleteCard(key2);
+    }
+    for (const key2 of [...this.images.keys()]) {
+      if (key2.startsWith(`${filePath}|`)) {
+        const removed = this.images.get(key2);
+        if (removed) this.imageBytes -= removed.bytes;
+        this.images.delete(key2);
+      }
+    }
+  }
+  clear() {
+    this.generation++;
+    this.cards.clear();
+    this.inFlight.clear();
+    this.images.clear();
+    this.cardBytes = 0;
+    this.imageBytes = 0;
+  }
+  deleteCard(cacheKey) {
+    const entry = this.cards.get(cacheKey);
+    if (!entry) return;
+    this.cardBytes -= entry.bytes;
+    this.cards.delete(cacheKey);
+  }
+};
+
 // src/main.ts
-var LexisBridge = createBridgeServer({ Notice: import_obsidian48.Notice, Platform: import_obsidian48.Platform });
+var LexisBridge = createBridgeServer({ Notice: import_obsidian51.Notice, Platform: import_obsidian51.Platform });
 var LexisPlugin = class extends LexisPluginBase {
   constructor() {
     super(...arguments);
@@ -15363,7 +17228,7 @@ var LexisPlugin = class extends LexisPluginBase {
     this.i18n = createI18n(() => this.settings.language);
     this.templateProvider = createTemplateProvider({
       app: this.app,
-      TFile: import_obsidian48.TFile,
+      TFile: import_obsidian51.TFile,
       getSettings: () => this.settings,
       normalizeFolder: (folder) => this.normalizeFolder(folder),
       readTemplatePath: (path) => this.readTemplatePath(path)
@@ -15376,6 +17241,9 @@ var LexisPlugin = class extends LexisPluginBase {
     this.marginNoteExport = new MarginNoteExport(this);
     this.inlineColorTokenUsages = [];
     this._pattern = null;
+    this._matcher = null;
+    this.relationGraph = new RelationGraph(this);
+    this.bridgeCardCache = new BridgeCardCache();
     this._indexKeysByCompact = /* @__PURE__ */ new Map();
     this._matchKeysByCompact = /* @__PURE__ */ new Map();
     this._rebuildTimer = null;
@@ -15416,7 +17284,10 @@ var LexisPlugin = class extends LexisPluginBase {
       this.dataStorage.invalidate(file.path);
       window.clearTimeout(syncTimer);
       syncTimer = window.setTimeout(() => {
-        void this.dataStorage.refresh().then(() => this.reviewDashboard?.refresh()).catch((error) => console.warn("[Lexis] Cannot refresh learning data", error));
+        void this.dataStorage.refresh().then((noteSchedulesChanged) => {
+          if (noteSchedulesChanged) this.scheduleRebuild();
+          this.reviewDashboard?.refresh();
+        }).catch((error) => console.warn("[Lexis] Cannot refresh learning data", error));
       }, 500);
     };
     this.registerEvent(this.app.vault.on("create", refreshData));
@@ -15424,13 +17295,16 @@ var LexisPlugin = class extends LexisPluginBase {
     this.registerEvent(this.app.vault.on("delete", refreshData));
     this.register(() => window.clearTimeout(syncTimer));
     this.registerEvent(this.app.workspace.on("file-open", (file) => {
-      if (file instanceof import_obsidian48.TFile && this.inVocabFolder(file.path)) this.recordEncounter(file, "open");
+      if (file instanceof import_obsidian51.TFile && this.inVocabFolder(file.path)) this.recordEncounter(file, "open");
       window.requestAnimationFrame(() => this.syncActivePageHighlightState());
     }));
     this.statusBar = new LexisStatusBar(this, obsidian8.setIcon);
     this.statusBar.mount();
     this.addCommand({ id: "rebuild-index", name: this.t("command.rebuild"), callback: () => this.rebuildIndex(true) });
     this.addCommand({ id: "open-review", name: this.t("command.review"), callback: () => this.openHome() });
+    this.addCommand({ id: "copy-legacy-note-schedules", name: this.t("review.migrateNoteSchedules"), callback: () => {
+      void this.dataStorage.refresh().then(() => copyLegacyNoteSchedules(this)).then((count) => new import_obsidian51.Notice(this.t("review.migrateNoteSchedulesDone", { count }))).catch((error) => new import_obsidian51.Notice(this.t("review.migrateNoteSchedulesFailed", { error: errorMessage5(error) })));
+    } });
     this.addCommand(currentFileReviewCommand(this));
     this.addCommand({ id: "open-review-log", name: this.t("log.title"), callback: () => this.openReviewLog() });
     this.addCommand({ id: "add-selected-word", name: this.t("command.addSelection"), callback: () => this.addSelectedWordCommand() });
@@ -15457,7 +17331,7 @@ var LexisPlugin = class extends LexisPluginBase {
         const file = this.app.workspace.getActiveFile();
         if (!file || !this.inVocabFolder(file.path) || this.readLifecycle(file).archived) return false;
         if (checking) return true;
-        void this.setArchived(file, true).then(() => new import_obsidian48.Notice(this.t("notice.archived", { word: file.basename })));
+        void this.setArchived(file, true).then(() => new import_obsidian51.Notice(this.t("notice.archived", { word: file.basename })));
         return true;
       }
     });
@@ -15480,7 +17354,7 @@ var LexisPlugin = class extends LexisPluginBase {
         if (!file || !this.inVocabFolder(file.path)) return false;
         if (checking) return true;
         const pinned = this.readLifecycle(file).pinned;
-        void this.setPinned(file, !pinned).then(() => new import_obsidian48.Notice(this.t(!pinned ? "notice.pinned" : "notice.unpinned", { word: file.basename })));
+        void this.setPinned(file, !pinned).then(() => new import_obsidian51.Notice(this.t(!pinned ? "notice.pinned" : "notice.unpinned", { word: file.basename })));
         return true;
       }
     });
@@ -15490,25 +17364,25 @@ var LexisPlugin = class extends LexisPluginBase {
       callback: async () => {
         const files = this.app.vault.getMarkdownFiles().filter((f) => this.inVocabFolder(f.path) && this.getTags(f).has("\u719F\u6089") && !this.readLifecycle(f).archived && !this.readLifecycle(f).retired);
         if (!files.length) {
-          new import_obsidian48.Notice(this.t("notice.noFamiliar"));
+          new import_obsidian51.Notice(this.t("notice.noFamiliar"));
           return;
         }
         for (const f of files) await this.app.fileManager.processFrontMatter(f, (fm) => {
           fm["lexis-status"] = "archived";
         });
         await this.rebuildIndex(false);
-        new import_obsidian48.Notice(this.t("notice.migrated", { count: files.length }));
+        new import_obsidian51.Notice(this.t("notice.migrated", { count: files.length }));
       }
     });
     this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => {
-      if (!(file instanceof import_obsidian48.TFile) || !this.inVocabFolder(file.path)) return;
+      if (!(file instanceof import_obsidian51.TFile) || !this.inVocabFolder(file.path)) return;
       const { archived, pinned } = this.readLifecycle(file);
       menu.addItem((it) => it.setTitle(this.t(archived ? "menu.restore" : "menu.archive")).setIcon(archived ? "archive-restore" : "archive").onClick(() => {
         if (archived) new LexisRestoreModal(this.app, this, file).open();
-        else void this.setArchived(file, true).then(() => new import_obsidian48.Notice(this.t("notice.archived", { word: file.basename })));
+        else void this.setArchived(file, true).then(() => new import_obsidian51.Notice(this.t("notice.archived", { word: file.basename })));
       }));
       menu.addItem((it) => it.setTitle(this.t(pinned ? "menu.unpin" : "menu.pin")).setIcon(pinned ? "pin-off" : "pin").onClick(() => {
-        void this.setPinned(file, !pinned).then(() => new import_obsidian48.Notice(this.t(!pinned ? "notice.pinned" : "notice.unpinned", { word: file.basename })));
+        void this.setPinned(file, !pinned).then(() => new import_obsidian51.Notice(this.t(!pinned ? "notice.pinned" : "notice.unpinned", { word: file.basename })));
       }));
     }));
     this.registerView(LEXIS_REVIEW_VIEW, (leaf) => new LexisReviewView(leaf, this));
@@ -15536,10 +17410,10 @@ var LexisPlugin = class extends LexisPluginBase {
       this.syncActivePageHighlightState();
     });
     this.registerEvent(this.app.vault.on("create", (f) => {
-      if (f instanceof import_obsidian48.TFile) this.maybeRebuild(f);
+      if (f instanceof import_obsidian51.TFile) this.maybeRebuild(f);
     }));
     this.registerEvent(this.app.vault.on("delete", (f) => {
-      if (!(f instanceof import_obsidian48.TFile)) return;
+      if (!(f instanceof import_obsidian51.TFile)) return;
       this.deleteEncounterPath(f.path);
       this.maybeRebuild(f);
     }));
@@ -15551,7 +17425,7 @@ var LexisPlugin = class extends LexisPluginBase {
         this.scheduleRebuild();
         this.reviewDashboard.refresh();
       }
-      if (f instanceof import_obsidian48.TFile) {
+      if (f instanceof import_obsidian51.TFile) {
         this.renameEncounterPath(old, f.path);
         this.maybeRebuild(f, old);
         void this.migrateSyntaxCardPath(f, old);
@@ -15559,8 +17433,13 @@ var LexisPlugin = class extends LexisPluginBase {
     }));
     this.registerEvent(this.app.vault.on("modify", (file) => {
       this._occCache.clear();
-      if (file instanceof import_obsidian48.TFile && file.extension === "pdf") this.occurrenceSearch.invalidatePdf(file.path);
-      if (file instanceof import_obsidian48.TFile && this.isInlineSourceFile(file) || this.inlineSourcePaths?.has(file.path)) this.scheduleRebuild();
+      if (file instanceof import_obsidian51.TFile && file.extension === "md") {
+        this.occurrenceSearch.invalidateFile?.(file.path);
+        this.relationGraph?.invalidate(file.path);
+        this.bridgeCardCache?.invalidate(file.path);
+      }
+      if (file instanceof import_obsidian51.TFile && file.extension === "pdf") this.occurrenceSearch.invalidatePdf(file.path);
+      if (file instanceof import_obsidian51.TFile && this.isInlineSourceFile(file) || this.inlineSourcePaths?.has(file.path)) this.scheduleRebuild();
     }));
     this.registerEvent(this.app.metadataCache.on("changed", (file) => {
       this.maybeRebuild(file);
@@ -15606,6 +17485,8 @@ var LexisPlugin = class extends LexisPluginBase {
     this._excalidrawHighlights?.destroy();
     this._canvasEdgeHighlights?.destroy();
     this.bridge?.stop();
+    this.relationGraph?.clear();
+    this.bridgeCardCache?.clear();
     this._workspaceDocuments?.forEach((document2) => document2.body?.classList.remove("lexis-show-review-metadata"));
     this._workspaceDocuments?.dispose();
   }
@@ -15615,7 +17496,7 @@ var LexisPlugin = class extends LexisPluginBase {
       await this.dataStorage.externalSettingsChanged();
       this.refreshAllViews();
     } catch (error) {
-      new import_obsidian48.Notice(`Lexis: ${error instanceof Error ? error.message : "Could not sync configuration"}`, 15e3);
+      new import_obsidian51.Notice(`Lexis: ${error instanceof Error ? error.message : "Could not sync configuration"}`, 15e3);
     }
   }
   async loadStoredSettings() {
@@ -15675,7 +17556,7 @@ var LexisPlugin = class extends LexisPluginBase {
     try {
       await this.dataStorage.initialize(stored);
     } catch (error) {
-      new import_obsidian48.Notice(`Lexis: ${error instanceof Error ? error.message : "Could not load learning data"}`, 15e3);
+      new import_obsidian51.Notice(`Lexis: ${error instanceof Error ? error.message : "Could not load learning data"}`, 15e3);
       throw error;
     }
   }
@@ -15685,13 +17566,13 @@ Object.defineProperties(LexisPlugin.prototype, pluginReviewDescriptors());
 Object.defineProperties(LexisPlugin.prototype, pluginEntryDescriptors());
 Object.defineProperties(LexisPlugin.prototype, createBridgeApi({
   DEFAULT_SETTINGS,
-  TFile: import_obsidian48.TFile,
-  Component: import_obsidian48.Component,
+  TFile: import_obsidian51.TFile,
+  Component: import_obsidian51.Component,
   todayStr: todayString,
   recentReviewDates,
   escapeRe,
   renderLexisMarkdown,
-  finishRenderMath: import_obsidian48.finishRenderMath,
+  finishRenderMath: import_obsidian51.finishRenderMath,
   escHtml: escapeHtml,
   saveAnnotationImage,
   vaultImageDataUrl
@@ -15700,7 +17581,7 @@ Object.defineProperties(LexisPlugin.prototype, createReviewState({ todayStr: tod
 Object.defineProperties(LexisPlugin.prototype, createReviewQueue({ todayStr: todayString }));
 Object.defineProperties(LexisPlugin.prototype, createHighlightEngine({
   FSRS,
-  Notice: import_obsidian48.Notice,
+  Notice: import_obsidian51.Notice,
   boundedSource,
   compactMixedScriptSpacing,
   todayStr: todayString
@@ -15715,20 +17596,20 @@ Object.defineProperties(LexisPlugin.prototype, createReaderUi({
   daysBetween,
   fmtDate: formatDate,
   todayStr: todayString,
-  TFile: import_obsidian48.TFile,
-  Notice: import_obsidian48.Notice,
+  TFile: import_obsidian51.TFile,
+  Notice: import_obsidian51.Notice,
   boundedSource,
   escapeRe,
-  Component: import_obsidian48.Component,
+  Component: import_obsidian51.Component,
   renderLexisMarkdown,
   openRestoreModal: (app, plugin, file) => new LexisRestoreModal(app, plugin, file).open()
 }));
 var LexisSettingTab = createSettingsTab({
   obsidian: obsidian8,
-  PluginSettingTab: import_obsidian48.PluginSettingTab,
-  Setting: import_obsidian48.Setting,
-  Notice: import_obsidian48.Notice,
-  TFolder: import_obsidian48.TFolder,
+  PluginSettingTab: import_obsidian51.PluginSettingTab,
+  Setting: import_obsidian51.Setting,
+  Notice: import_obsidian51.Notice,
+  TFolder: import_obsidian51.TFolder,
   DEFAULT_SETTINGS,
   cssColorToHex,
   createReorderController,

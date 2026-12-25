@@ -132,6 +132,34 @@ function flexibleMixedSource(value) {
 // 词边界(支持中文):仅当词以英文字母/数字/下划线开头或结尾时加 ASCII 边界;中文不加,否则 \b 永不命中
 const boundedSrc = (w) => (/^[A-Za-z0-9_]/.test(w) ? "(?<![A-Za-z0-9_])" : "") + flexibleMixedSource(w) + (/[A-Za-z0-9_]$/.test(w) ? "(?![A-Za-z0-9_])" : "");
 const buildRe = (keys) => (keys.length ? new RegExp(keys.map(boundedSrc).join("|"), "gi") : null);
+function buildMatcher(keys) {
+  if (!keys || !keys.length) return null;
+  if (globalThis.LexisTermMatcher?.createTermMatcher) return globalThis.LexisTermMatcher.createTermMatcher(keys);
+  return buildRe(keys);
+}
+function matcherTest(active, text) {
+  if (!active || !text) return false;
+  if (typeof active.findMatches === "function") return active.test(text);
+  active.lastIndex = 0;
+  return active.test(text);
+}
+function matcherFind(active, text) {
+  if (!active || !text) return [];
+  if (typeof active.findMatches === "function") return active.findMatches(text);
+  const found = [];
+  active.lastIndex = 0;
+  let match;
+  while ((match = active.exec(text))) {
+    found.push({ start: match.index, end: match.index + match[0].length, key: resolveMatchKey(match[0]) });
+    if (!match[0].length) active.lastIndex++;
+  }
+  return found;
+}
+function isFlexOrGridParent(element) {
+  if (!element || element.nodeType !== 1 || typeof getComputedStyle !== "function") return false;
+  const display = getComputedStyle(element).display || "";
+  return display === "flex" || display === "inline-flex" || display === "grid" || display === "inline-grid";
+}
 const resolveFrom = (map, value) => {
   const key = String(value || "").toLowerCase();
   return (map && (map.get(key) || map.get(compactMixedSpacing(key)))) || key;
@@ -217,7 +245,7 @@ async function doAdd(word, sentence, alias, folder, source = { url: location.hre
           const compact = compactMixedSpacing(immediateKey);
           if (!knownKeyByCompact.has(compact)) knownKeyByCompact.set(compact, immediateKey);
           if (!matchKeyByCompact.has(compact)) matchKeyByCompact.set(compact, immediateKey);
-          regex = buildRe([...keySet].sort((a, b) => b.length - a.length));
+          regex = buildMatcher([...keySet].sort((a, b) => b.length - a.length));
           if (cfg?.highlight) updateNewHighlights([immediateKey]);
         }
       }
@@ -285,7 +313,7 @@ function build(words) {
     keys.push(k);
   }
   keys.sort((a, b) => b.length - a.length);
-  regex = buildRe(keys);
+  regex = buildMatcher(keys);
 }
 
 // 某个词所属词典(文件夹)的专属高亮色;支持子文件夹归入父词典,取最长匹配
@@ -337,22 +365,25 @@ function inlineStyleFor(key) {
 }
 
 function wrap(textNode) {
+  if (!textNode?.parentNode || isFlexOrGridParent(textNode.parentElement)) return;
   const text = textNode.nodeValue;
-  regex.lastIndex = 0;
-  let m, last = 0, found = false;
+  const matches = matcherFind(regex, text);
+  if (!matches.length) return;
+  let last = 0, found = false;
   const frag = document.createDocumentFragment();
-  while ((m = regex.exec(text))) {
-    const key = resolveMatchKey(m[0]);
+  for (const match of matches) {
+    const key = keySet.has(match.key) ? match.key : resolveMatchKey(text.slice(match.start, match.end));
     if (!keySet.has(key)) continue;
     found = true;
-    if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
-    const span = document.createElement("span");
-    span.className = HL;
-    span.dataset.k = key;
-    span.textContent = m[0];
-    span.setAttribute("style", inlineStyleFor(key));
-    frag.appendChild(span);
-    last = m.index + m[0].length;
+    if (match.start > last) frag.appendChild(document.createTextNode(text.slice(last, match.start)));
+    // Use a custom inline tag so host-page `span` CSS rules never alter typography or layout.
+    const mark = document.createElement("lexis-hl");
+    mark.className = HL;
+    mark.dataset.k = key;
+    mark.textContent = text.slice(match.start, match.end);
+    mark.setAttribute("style", inlineStyleFor(key));
+    frag.appendChild(mark);
+    last = match.end;
   }
   if (!found) return;
   if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));

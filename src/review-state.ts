@@ -1,6 +1,7 @@
 import type { App } from "obsidian";
 import { reviewItemSuspensionKeys } from "./review-item";
 import type { LexisSettings, ReviewCardState, ReviewItem, ReviewStateSnapshot } from "./types";
+import { saveNoteSchedule } from "./note-review-storage";
 
 interface ReviewSchedule {
   s: number;
@@ -19,6 +20,7 @@ interface ReviewStateHost {
   app: App;
   settings: LexisSettings;
   saveSettings(): Promise<void>;
+  scheduleRebuild?(): void;
   reviewDashboard?: { refresh(): void };
 }
 
@@ -36,6 +38,7 @@ export function createReviewState({ todayStr, round2 }: ReviewStateDependencies)
     declare app: ReviewStateHost["app"];
     declare settings: ReviewStateHost["settings"];
     declare saveSettings: ReviewStateHost["saveSettings"];
+    declare scheduleRebuild: ReviewStateHost["scheduleRebuild"];
     declare reviewDashboard: ReviewStateHost["reviewDashboard"];
 
     readSyntaxCardState(id: string): ReviewCardState {
@@ -64,14 +67,7 @@ export function createReviewState({ todayStr, round2 }: ReviewStateDependencies)
         lapses: schedule.lapses,
       };
       if (item.type === "note") {
-        await this.app.fileManager.processFrontMatter(item.file, (frontmatter: Record<string, unknown>) => {
-          frontmatter["lexis-s"] = state.s;
-          frontmatter["lexis-d"] = state.d;
-          frontmatter["lexis-due"] = state.due;
-          frontmatter["lexis-last"] = state.last;
-          frontmatter["lexis-reps"] = state.reps;
-          frontmatter["lexis-lapses"] = state.lapses;
-        });
+        await saveNoteSchedule(this, item.file.path, state);
         return;
       }
       for (const id of item.syntax?.memberIds || []) this.settings.syntaxCardStates[id] = { ...state };
@@ -87,23 +83,7 @@ export function createReviewState({ todayStr, round2 }: ReviewStateDependencies)
     async restoreReviewItem(item: ReviewItem, snapshot: ReviewStateSnapshot): Promise<void> {
       if (item.type === "note") {
         const previous = snapshot.note;
-        await this.app.fileManager.processFrontMatter(item.file, (frontmatter: Record<string, unknown>) => {
-          if (previous?.s == null || Number.isNaN(Number(previous.s))) {
-            delete frontmatter["lexis-s"];
-            delete frontmatter["lexis-d"];
-            delete frontmatter["lexis-due"];
-            delete frontmatter["lexis-last"];
-            delete frontmatter["lexis-reps"];
-            delete frontmatter["lexis-lapses"];
-            return;
-          }
-          frontmatter["lexis-s"] = previous.s;
-          frontmatter["lexis-d"] = previous.d;
-          frontmatter["lexis-due"] = previous.due;
-          frontmatter["lexis-last"] = previous.last;
-          frontmatter["lexis-reps"] = previous.reps;
-          frontmatter["lexis-lapses"] = previous.lapses;
-        });
+        await saveNoteSchedule(this, item.file.path, previous?.s == null || Number.isNaN(Number(previous.s)) ? {} : previous);
         return;
       }
       for (const [id, state] of Object.entries(snapshot.syntax || {})) {

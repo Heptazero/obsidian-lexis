@@ -81,7 +81,7 @@ test("data-href wins over a malformed native URL and ordinary external links are
 
 test("the actual review view is navigable and snapshots the complete session for native Back", async () => {
   const result = await build({ entryPoints: ["src/review-view.ts"], bundle: true, write: false, format: "cjs", platform: "node", external: ["obsidian"] });
-  const native = { ItemView: class { constructor(leaf) { this.leaf = leaf; } } };
+  const native = { Modal: class {}, ItemView: class { constructor(leaf) { this.leaf = leaf; } } };
   const env = { module: { exports: {} }, require: () => native };
   vm.runInNewContext(result.outputFiles[0].text, env);
   let stored;

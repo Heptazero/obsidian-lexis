@@ -9,6 +9,13 @@ import { inlineCategoryLabel } from "./inline-category";
 import { buildCurveViewHtml } from "./curve-view";
 import { createMathCssExporter } from "./bridge-math-css";
 import { createI18n, type TranslationVars } from "./i18n";
+import type { BridgeCardCache } from "./bridge-card-cache";
+import type { RelationGraph } from "./relation-graph";
+
+function localDateKey(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
 
 type Translate = (key: string, vars?: TranslationVars) => string;
 type Relation = { path: string; basename: string };
@@ -39,6 +46,9 @@ function createBridgeRenderApi({ TFile, Component, recentReviewDates, escapeRe, 
     declare stats: LexisStats;
     declare inlineCategoryOccurrences: InlineCategoryOccurrence[];
     declare manifest: { version: string };
+    declare _indexBuildId?: number;
+    declare bridgeCardCache?: BridgeCardCache;
+    declare relationGraph?: RelationGraph;
     declare t: Translate;
     declare getTags: (file: ObsidianTFile) => Set<string>;
     declare colorForEntry: (entry: LexisEntry) => string;
@@ -85,39 +95,66 @@ function createBridgeRenderApi({ TFile, Component, recentReviewDates, escapeRe, 
     const requested = language === "en" || language === "zh" ? language : null;
     return requested ? createI18n(() => requested).t : this.t.bind(this);
   }
-  async bridgeWordDetail(key: unknown, language?: unknown) {
+  bridgeDetailCacheKey(key: string, entry: LexisEntry, language: unknown): string {
+    const lang = language === "en" || language === "zh" ? language : this.settings.language;
+    const stamp = `${entry.file?.stat?.mtime || 0}:${entry.file?.stat?.size || 0}`;
+    const card = entry.inline ? null : this.readCard(entry.file);
+    const curveStamp = card ? `${card.s ?? ""}:${card.due ?? ""}:${card.last ?? ""}:${card.history?.length ?? 0}` : `${entry.line ?? 0}:${entry.annotation ?? ""}`;
+    return [
+      key,
+      lang,
+      entry.file?.path || "",
+      stamp,
+      this._indexBuildId || 0,
+      this.relationGraph?.revision || 0,
+      localDateKey(),
+      this.settings.showRelated ? 1 : 0,
+      this.settings.showOccurrences ? 1 : 0,
+      this.settings.requestRetention ?? "",
+      curveStamp,
+    ].join("\0");
+  }
+  async bridgeWordDetail(key: unknown, language?: unknown, preload = false) {
     const k = this.resolveIndexKey(textValue(key));
     const e = this.index.get(k);
     if (!e) return { ok: false, error: "not-found" };
-    const t = this.bridgeTranslator(language);
-    if (e.inline) {
-      const heading = this.cardHeading(e);
-      const html = await this.renderInlineEntryHtml(e, t);
-      return {
-        ok: true, word: e.display, base: e.canonical || e.display, file: e.file.path,
-        vault: this.app.vault.getName(), inline: true, category: e.category, markdown: e.annotation || `*(${t("popover.noAnnotation")})*`,
-        title: heading.title, subtitle: heading.subtitle, colorName: e.colorToken || "",
-        html, mathCss: html.includes("<mjx-container") ? await this.bridgeMathCss() : "",
-      };
+    if (!e.inline && !preload) {
+      this.recordEncounter(e.file, "hover");
+      void this.hoverFeedback(e.file);
     }
-    this.recordEncounter(e.file, "hover");
-    void this.hoverFeedback(e.file);
-    let body = "";
-    try {
-      const raw = await this.app.vault.cachedRead(e.file);
-      body = raw.replace(/^---\n[\s\S]*?\n---\n?/, "").replace(/```dataviewjs[\s\S]*?```/g, "").replace(/```dataview[\s\S]*?```/g, "").replace(/```(?:lexis|rel)\b[\s\S]*?```/g, "");
-      body = this.compactSections(body.trim());
-    } catch { /* The card can still render its metadata when the note cannot be read. */ }
-    const html = await this.bridgeFullHtml(e.file, e.display, t);
-    const heading = this.cardHeading(e);
-    return {
-      ok: true, word: e.display, base: e.file && e.file.basename, file: e.file && e.file.path,
-      vault: this.app.vault.getName(),
-      title: heading.title, subtitle: heading.subtitle, colorName: e.colorToken || "",
-      alias: !!e.isAlias, tags: [...(e.tags || [])],
-      meaning: this.extractSection(body, ["意思", "意义"]),
-      markdown: body, html, mathCss: html.includes("<mjx-container") ? await this.bridgeMathCss() : "",
+    const compute = async () => {
+      const t = this.bridgeTranslator(language);
+      if (e.inline) {
+        const heading = this.cardHeading(e);
+        const html = await this.renderInlineEntryHtml(e, t);
+        return {
+          ok: true, word: e.display, base: e.canonical || e.display, file: e.file.path,
+          vault: this.app.vault.getName(), inline: true, category: e.category, markdown: e.annotation || `*(${t("popover.noAnnotation")})*`,
+          title: heading.title, subtitle: heading.subtitle, colorName: e.colorToken || "",
+          html, mathCss: html.includes("<mjx-container") ? await this.bridgeMathCss() : "",
+        };
+      }
+      let raw = "";
+      let body = "";
+      try {
+        raw = await this.app.vault.cachedRead(e.file);
+        body = raw.replace(/^---\n[\s\S]*?\n---\n?/, "").replace(/```dataviewjs[\s\S]*?```/g, "").replace(/```dataview[\s\S]*?```/g, "").replace(/```(?:lexis|rel)\b[\s\S]*?```/g, "");
+        body = this.compactSections(body.trim());
+      } catch { /* The card can still render its metadata when the note cannot be read. */ }
+      const html = await this.bridgeFullHtml(e.file, e.display, t, raw);
+      const heading = this.cardHeading(e);
+      return {
+        ok: true, word: e.display, base: e.file && e.file.basename, file: e.file && e.file.path,
+        vault: this.app.vault.getName(),
+        title: heading.title, subtitle: heading.subtitle, colorName: e.colorToken || "",
+        alias: !!e.isAlias, tags: [...(e.tags || [])],
+        meaning: this.extractSection(body, ["意思", "意义"]),
+        markdown: body, html, mathCss: html.includes("<mjx-container") ? await this.bridgeMathCss() : "",
+      };
     };
+    if (!this.bridgeCardCache) return compute();
+    const cacheKey = this.bridgeDetailCacheKey(k, e, language);
+    return this.bridgeCardCache.getOrCompute(cacheKey, e.file?.path || "", compute);
   }
   async bridgeWordOccurrences(key: unknown, language?: unknown) {
     const k = this.resolveIndexKey(textValue(key));
@@ -155,17 +192,21 @@ function createBridgeRenderApi({ TFile, Component, recentReviewDates, escapeRe, 
       a.removeAttribute("data-href");
       a.classList.add("lexis-web-ilink");
     });
-    for (const img of div.querySelectorAll<HTMLImageElement>("img")) {
+    const images = Array.from(div.querySelectorAll<HTMLImageElement>("img"));
+    await Promise.all(images.map(async (img) => {
       const src = img.getAttribute("src") || "";
-      if (/^(?:https?:|data:)/i.test(src)) continue;
+      if (/^(?:https?:|data:)/i.test(src)) return;
       const embed = img.closest<HTMLElement>(".internal-embed");
       const linkPath = embed?.getAttribute("src") || embed?.getAttribute("data-href") || img.getAttribute("alt") || "";
       try {
-        const dataUrl = await vaultImageDataUrl(this.app, linkPath, sourcePath);
+        const load = () => vaultImageDataUrl(this.app, linkPath, sourcePath);
+        const dest = this.app.metadataCache.getFirstLinkpathDest(linkPath, sourcePath);
+        const imageKey = dest ? `${dest.path}|${dest.stat?.mtime || 0}:${dest.stat?.size || 0}` : `${sourcePath}|${linkPath}`;
+        const dataUrl = this.bridgeCardCache ? await this.bridgeCardCache.getOrLoadImage(imageKey, load) : await load();
         if (dataUrl) img.setAttribute("src", dataUrl);
         else img.remove();
       } catch { img.remove(); }
-    }
+    }));
     div.querySelectorAll<HTMLElement>(".internal-embed").forEach((embed) => {
       if (embed.querySelector("img")) embed.replaceWith(...Array.from(embed.childNodes));
       else embed.remove();
@@ -173,22 +214,25 @@ function createBridgeRenderApi({ TFile, Component, recentReviewDates, escapeRe, 
     div.querySelectorAll("iframe").forEach((frame) => frame.remove());
   }
   // 整篇笔记渲成 HTML,且 ```lexis 块在原位渲染(保持文档顺序),供浏览器扩展悬浮卡用
-  async bridgeFullHtml(file: ObsidianTFile, display: string, t = this.t.bind(this)): Promise<string> {
-    let raw = "";
-    try { raw = await this.app.vault.cachedRead(file); } catch { return ""; }
+  async bridgeFullHtml(file: ObsidianTFile, display: string, t = this.t.bind(this), preloadedRaw?: string): Promise<string> {
+    let raw = preloadedRaw ?? "";
+    if (preloadedRaw === undefined) {
+      try { raw = await this.app.vault.cachedRead(file); } catch { return ""; }
+    }
     raw = raw.replace(/^---\n[\s\S]*?\n---\n?/, "").replace(/```dataviewjs[\s\S]*?```/g, "").replace(/```dataview[\s\S]*?```/g, "");
     // 把每个 lexis 块换成占位符,先整体渲染(保留标题与顺序),再回填各块算好的 HTML
     const blocks: string[] = [];
     raw = replaceLexisFences(raw, (source) => { const i = blocks.length; blocks.push(source); return `\n\n@@LEXIS${i}@@\n\n`; });
     const div = createDiv();
     const comp = new Component(); comp.load();
-    try {
-      await withTimeout(renderLexisMarkdown(this.app, raw, div, file.path || "", comp), 5000);
-    } catch { /* Keep any partial renderer output. */ }
+    const [blockHtmls] = await Promise.all([
+      Promise.all(blocks.map((block) => this.lexisBlockHtml(file, display, block, true, t))),
+      withTimeout(renderLexisMarkdown(this.app, raw, div, file.path || "", comp), 5000).catch((): void => {}),
+    ]);
     for (let i = 0; i < blocks.length; i++) {
       const marker = `@@LEXIS${i}@@`;
       const host = Array.from(div.querySelectorAll<HTMLElement>("p, div, li")).find((element) => element.textContent.trim() === marker);
-      const html = await this.lexisBlockHtml(file, display, blocks[i], true, t);
+      const html = blockHtmls[i];
       if (!host) continue;
       if (!html || !html.trim()) {
         // 块为空 → 连同它紧挨着的空标题一起去掉(等价于 compactSections 丢空段)
@@ -222,7 +266,7 @@ function createBridgeRenderApi({ TFile, Component, recentReviewDates, escapeRe, 
     // 这里要把渲染好的 HTML 序列化发给浏览器扩展(扩展自己没有 MathJax),必须先等排版队列清空,
     // 不然抓到的还是没转换的公式源码,发过去以后就永远定格在那个状态了。
     // 无公式时不要等待全局 MathJax 队列；有公式也不能阻塞 /word 请求。
-    if (containsMath(raw)) {
+    if (containsMath(raw) && div.querySelector(".math, mjx-container")) {
       try { await withTimeout(finishRenderMath(), 3000); } catch { /* Keep the available HTML when MathJax stalls. */ }
     }
     await this.bridgePostProcess(div, file.path);

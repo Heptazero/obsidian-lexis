@@ -11,7 +11,7 @@ test("keeps Chrome and Firefox packages on one version", async () => {
   assert.deepEqual(firefoxManifest.optional_host_permissions, ["http://127.0.0.1/*", "http://localhost/*"]);
   assert.equal("host_permissions" in firefoxManifest, false);
   assert.deepEqual(firefoxManifest.background.scripts, ["config.js", "background.js"]);
-  assert.deepEqual(chromeManifest.content_scripts[0].js, ["config.js", "i18n.js", "alias-search.js", "curve-controls.js", "pill-position.js", "content-cache.js", "content-dom.js", "content-source.js", "content-math.js", "content-core.js", "content-scan.js", "content-popover.js", "content.js"]);
+  assert.deepEqual(chromeManifest.content_scripts[0].js, ["config.js", "i18n.js", "alias-search.js", "curve-controls.js", "pill-position.js", "term-matcher.js", "content-cache.js", "content-dom.js", "content-source.js", "content-math.js", "content-core.js", "content-scan.js", "content-popover.js", "content.js"]);
   assert.deepEqual(firefoxManifest.content_scripts[0].js, chromeManifest.content_scripts[0].js);
   assert.deepEqual(chromeManifest.content_scripts[1], firefoxManifest.content_scripts[1]);
   assert.equal(chromeManifest.content_scripts[1].world, "MAIN");
@@ -22,6 +22,21 @@ test("keeps Chrome and Firefox packages on one version", async () => {
   for (const file of [...chromeManifest.content_scripts.flatMap((script) => script.js), ...chromeManifest.content_scripts[0].css, ...popupScripts]) {
     assert.ok(build.includes(file), `missing package file: ${file}`);
     await readFile(`${extensionRoot}/${file}`);
+  }
+});
+
+test("local iframe support uses shared scripts once per document on Chrome and Firefox", async () => {
+  const hosts = ["*://127.0.0.1/*", "*://localhost/*", "*://[::1]/*"];
+  for (const file of ["manifest.json", "manifest.firefox.json"]) {
+    const { content_scripts: scripts } = JSON.parse(await readFile(`${extensionRoot}/${file}`, "utf8"));
+    assert.equal(scripts.length, 4);
+    for (let i = 0; i < 2; i++) {
+      const { matches, exclude_matches, all_frames, ...resources } = scripts[i];
+      assert.deepEqual(matches, ["<all_urls>"]);
+      assert.deepEqual(exclude_matches, hosts, "the outer page should not get two copies");
+      assert.equal(all_frames, false);
+      assert.deepEqual(scripts[i + 2], { ...resources, matches: hosts, all_frames: true });
+    }
   }
 });
 

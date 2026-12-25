@@ -20,7 +20,7 @@ const shortFolder = (folder) => String(folder || "").split("/").pop() || folder;
 async function resolveCurrentSite() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
   if (!tab?.id) return null;
-  const context = await chrome.tabs.sendMessage(tab.id, { type: "lexis-page-context" }).catch(() => null);
+  const context = await chrome.tabs.sendMessage(tab.id, { type: "lexis-page-context" }, { frameId: 0 }).catch(() => null);
   return context?.site ? context : null;
 }
 

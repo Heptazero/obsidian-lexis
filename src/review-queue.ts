@@ -5,6 +5,8 @@ import type { LexisSettings, ReviewCardState, ReviewItem, ReviewOptions, ReviewS
 import { orderByReviewPriority } from "./review-priority";
 import { linkedMarkdownFiles, resolveDictionaries } from "./dictionary-sources";
 import { renamePracticeKey, takeReviewBatch } from "./review-batch";
+import { spaceReviewSiblings } from "./review-siblings";
+import { prioritizeFocus } from "./review-focus";
 
 interface ReviewQueueDependencies {
   todayStr: () => string;
@@ -328,7 +330,10 @@ export function createReviewQueue({ todayStr }: ReviewQueueDependencies): Proper
         });
       }
       const newLimit = Math.max(0, this.settings.newPerDay ?? 20);
+      if (!practice && !resolved.planId) queue = prioritizeFocus(queue, this.settings.reviewPlans || [], today,
+        (plan) => this.reviewScopeFiles(plan).map((file) => file.path));
       queue = orderByReviewPriority(queue, this.settings.reviewPriorities);
+      if (!practice) queue = spaceReviewSiblings(queue);
       let admittedFresh = 0;
       if (!practice) queue = queue.filter((item) => !isFresh(item.card) || admittedFresh++ < newLimit);
       if (resolved.dailyCardLimit != null) {

@@ -28,6 +28,7 @@ function resolveKnownKey(text) { return text.toLowerCase(); }
 function sentenceFromSelection(selection) { return selection.toString(); }
 function textColorFor() { return "#fff"; }
 async function doAdd(...args) { fixtureAdds.push(args); }
+function flushDeferredHighlightRuns() {}
 globalThis.aliasFixture = {
   showPill() {
     const range = document.createRange(); range.selectNodeContents(document.getElementById("source"));

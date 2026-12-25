@@ -52,7 +52,8 @@ import { ReviewDashboard } from "./review-dashboard";
 import { MarginNoteExport } from "./marginnote-export";
 import { registerMarginNoteCapture } from "./marginnote-capture";
 import { LexisRestoreModal } from "./restore-modal";
-import { LexisPluginBase } from "./plugin-base";
+import { copyLegacyNoteSchedules } from "./note-review-storage";
+import { errorMessage, LexisPluginBase } from "./plugin-base";
 import { pluginDictionaryDescriptors } from "./plugin-dictionary";
 import { pluginReviewDescriptors } from "./plugin-review";
 import { pluginEntryDescriptors } from "./plugin-entry";
@@ -61,6 +62,8 @@ import type { LexisPluginReview } from "./plugin-review";
 import type { LexisPluginEntry } from "./plugin-entry";
 import { LexisReviewView } from "./plugin-views";
 import { saveAnnotationImage, vaultImageDataUrl } from "./annotation-images";
+import { RelationGraph } from "./relation-graph";
+import { BridgeCardCache } from "./bridge-card-cache";
 import {
   addDaysString as addDaysStr,
   boundedSource,
@@ -108,6 +111,9 @@ class LexisPlugin extends LexisPluginBase {
     this.marginNoteExport = new MarginNoteExport(this);
     this.inlineColorTokenUsages = [];
     this._pattern = null;
+    this._matcher = null;
+    this.relationGraph = new RelationGraph(this);
+    this.bridgeCardCache = new BridgeCardCache();
     this._indexKeysByCompact = new Map();
     this._matchKeysByCompact = new Map();
     this._rebuildTimer = null;
@@ -145,7 +151,10 @@ class LexisPlugin extends LexisPluginBase {
       this.dataStorage.invalidate(file.path);
       window.clearTimeout(syncTimer);
       syncTimer = window.setTimeout(() => {
-        void this.dataStorage.refresh().then(() => this.reviewDashboard?.refresh())
+        void this.dataStorage.refresh().then((noteSchedulesChanged) => {
+          if (noteSchedulesChanged) this.scheduleRebuild();
+          this.reviewDashboard?.refresh();
+        })
           .catch(error => console.warn("[Lexis] Cannot refresh learning data", error));
       }, 500);
     };
@@ -163,6 +172,10 @@ class LexisPlugin extends LexisPluginBase {
 
     this.addCommand({ id: "rebuild-index", name: this.t("command.rebuild"), callback: () => this.rebuildIndex(true) });
     this.addCommand({ id: "open-review", name: this.t("command.review"), callback: () => this.openHome() });
+    this.addCommand({ id: "copy-legacy-note-schedules", name: this.t("review.migrateNoteSchedules"), callback: () => {
+      void this.dataStorage.refresh().then(() => copyLegacyNoteSchedules(this)).then(count => new Notice(this.t("review.migrateNoteSchedulesDone", { count })))
+        .catch(error => new Notice(this.t("review.migrateNoteSchedulesFailed", { error: errorMessage(error) })));
+    } });
     this.addCommand(currentFileReviewCommand(this));
     this.addCommand({ id: "open-review-log", name: this.t("log.title"), callback: () => this.openReviewLog() });
     this.addCommand({ id: "add-selected-word", name: this.t("command.addSelection"), callback: () => this.addSelectedWordCommand() });
@@ -286,6 +299,7 @@ class LexisPlugin extends LexisPluginBase {
     }));
     this.registerEvent(this.app.vault.on("modify", (file) => {
       this._occCache.clear();
+      if (file instanceof TFile && file.extension === "md") { this.occurrenceSearch.invalidateFile?.(file.path); this.relationGraph?.invalidate(file.path); this.bridgeCardCache?.invalidate(file.path); }
       if (file instanceof TFile && file.extension === "pdf") this.occurrenceSearch.invalidatePdf(file.path);
       if ((file instanceof TFile && this.isInlineSourceFile(file)) || this.inlineSourcePaths?.has(file.path)) this.scheduleRebuild();
     }));
@@ -340,6 +354,8 @@ class LexisPlugin extends LexisPluginBase {
     this._excalidrawHighlights?.destroy();
     this._canvasEdgeHighlights?.destroy();
     this.bridge?.stop();
+    this.relationGraph?.clear();
+    this.bridgeCardCache?.clear();
     this._workspaceDocuments?.forEach((document) => document.body?.classList.remove("lexis-show-review-metadata"));
     this._workspaceDocuments?.dispose();
   }

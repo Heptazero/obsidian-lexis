@@ -4,6 +4,7 @@
 globalThis.LexisWebDom = (() => {
   const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEXTAREA", "INPUT", "SELECT", "OPTION", "KBD", "SAMP"]);
   const CODE_EDITOR_SELECTOR = ".monaco-editor,.CodeMirror,.cm-editor,.ace_editor";
+  const FORMULA_AND_VECTOR_SELECTOR = "svg,math,mjx-container,.katex,.MathJax,.MathJax_Display,.MathJax_SVG,.MathJax_SVG_Display";
   const OWN_UI = "lexis-web-popover,.lexis-web-pop,.lexis-web-selpill,.lexis-web-selbtn,.lexis-web-folderlist,.lexis-web-alias-results,.lexis-web-toast";
   const OPT_OUT = "[data-lexis-ignore]";
   // A form can expose an input under a built-in property such as "matches".
@@ -15,7 +16,7 @@ globalThis.LexisWebDom = (() => {
   const editableOf = globalThis.HTMLElement && Object.getOwnPropertyDescriptor(HTMLElement.prototype, "isContentEditable")?.get;
   const nodeType = (node) => node ? (typeOf ? typeOf.call(node) : node.nodeType) : null;
   const matches = (element, selector) => elementProto ? elementProto.matches.call(element, selector) : element.matches(selector);
-  const blocked = [...SKIP_TAGS].map((tag) => tag.toLowerCase()).join(",") + "," + CODE_EDITOR_SELECTOR + "," + OWN_UI + "," + OPT_OUT + ",[hidden]";
+  const blocked = [...SKIP_TAGS].map((tag) => tag.toLowerCase()).join(",") + "," + CODE_EDITOR_SELECTOR + "," + FORMULA_AND_VECTOR_SELECTOR + "," + OWN_UI + "," + OPT_OUT + ",[hidden]";
   function shadowHost(root) {
     // A detached link can be its own root, but its .host is a URL string.
     return root?.nodeType === 11 && root.host?.nodeType === 1 ? root.host : null;

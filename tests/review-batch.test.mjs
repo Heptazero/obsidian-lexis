@@ -101,7 +101,7 @@ test("renaming plan sources and card keys preserves today's practice and target 
 
 test("actual review grading and undo in practice mode do not invoke the scheduler or formal history", async () => {
   const result=await build({entryPoints:["src/review-view.ts"],bundle:true,write:false,format:"cjs",platform:"node",external:["obsidian"]});
-  const env={module:{exports:{}},require:()=>({ItemView:class{},Notice:class{}})};
+  const env={module:{exports:{}},require:()=>({ItemView:class{},Modal:class{},Notice:class{}})};
   vm.runInNewContext(result.outputFiles[0].text,env);
   const settings=config();settings.suspendedReviewItems={};
   const plugin={settings,saveSettings:async()=>{},scheduleCard(){throw Error("practice must not schedule");},logReviewItem(){throw Error("practice must not log formal review");},t:key=>key};

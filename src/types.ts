@@ -68,6 +68,7 @@ export interface ReviewPlan extends ReviewRange {
   batchSize?: number | null;
   rounds?: number;
   deadline?: string;
+  focusUntil?: string;
   sortBy?: ReviewSortKey;
   sortDirection?: ReviewSortDirection;
 }
@@ -264,6 +265,7 @@ export interface LexisSettings {
   reviewCatalogInitialized: boolean;
   reviewPriorities: Record<string, import("./review-priority").ReviewPriority>;
   syntaxCardStates: Record<string, ReviewCardState>;
+  noteCardStates: Record<string, ReviewCardState>;
   suspendedReviewItems: Record<string, boolean>;
   showReviewMetadata: boolean;
   flashcardInlineTemplate: string;

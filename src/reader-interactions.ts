@@ -54,6 +54,7 @@ function createReaderInteractions(): PropertyDescriptorMap {
   declare _excalidrawHighlights: ExcalidrawHighlights;
   declare _popover: HTMLElement | null;
   declare _popoverComp: ObsidianComponent | null;
+  declare _occAbort?: AbortController | null;
   declare _selPill: HTMLElement | null;
   declare _manualLookupAnchor: HTMLElement | null;
   declare _manualLookupSource: ManualLookupSource | null;
@@ -216,6 +217,7 @@ function createReaderInteractions(): PropertyDescriptorMap {
     }
     this.readerHover.cancelOpen();
     this.readerHover.keepOpen();
+    if (this._occAbort) { this._occAbort.abort(); this._occAbort = null; }
     if (this._popoverComp) { this._popoverComp.unload(); this._popoverComp = null; }
     if (this._popover) { this._popover.remove(); this._popover = null; }
     if (this._manualLookupAnchor) { this._manualLookupAnchor.remove(); this._manualLookupAnchor = null; }

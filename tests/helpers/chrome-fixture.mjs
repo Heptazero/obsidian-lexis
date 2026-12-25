@@ -8,8 +8,8 @@ import { spawn } from "node:child_process";
 export const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Only connects to a fresh headless process and temporary profile created here. */
-export async function withChromeFixture(html, run) {
-  const chrome = process.env.CHROME_BIN || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+export async function withChromeFixture(html, run, { browserArgs = [], defaultBrowser = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" } = {}) {
+  const chrome = process.env.CHROME_BIN || defaultBrowser;
   await access(chrome);
   const directory = await mkdtemp(join(tmpdir(), "lexis-ui-fixture-"));
   let browser, socket;
@@ -17,7 +17,7 @@ export async function withChromeFixture(html, run) {
     const file = join(directory, "index.html");
     await writeFile(file, html);
     browser = spawn(chrome, ["--headless", "--disable-gpu", "--disable-background-networking", "--disable-component-update", "--no-first-run", "--no-default-browser-check",
-      `--user-data-dir=${join(directory, "profile")}`, "--remote-debugging-port=0", "about:blank"], { stdio: "ignore" });
+      `--user-data-dir=${join(directory, "profile")}`, "--remote-debugging-port=0", ...browserArgs, "about:blank"], { stdio: "ignore" });
     let port;
     for (let attempt = 0; attempt < 150 && !port; attempt++) {
       try { port = (await readFile(join(directory, "profile", "DevToolsActivePort"), "utf8")).split("\n")[0]; } catch { await delay(100); }

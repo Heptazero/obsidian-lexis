@@ -19,6 +19,9 @@ import type { ReviewCatalog } from "./review-catalog";
 import type { MarginNoteExport } from "./marginnote-export";
 import type { resolveDictionaries } from "./dictionary-sources";
 import type { PluginDataStorage } from "./plugin-data-storage";
+import type { TermMatcher } from "./term-matcher";
+import type { RelationGraph } from "./relation-graph";
+import type { BridgeCardCache } from "./bridge-card-cache";
 
 export type TranslationVars = Record<string, string | number | boolean | null | undefined>;
 export type ReviewCard = ReviewCardState & { history?: ReviewHistoryEvent[] };
@@ -54,12 +57,16 @@ export class LexisPluginBase extends Plugin {
   declare reviewCatalog: ReviewCatalog;
   declare marginNoteExport: MarginNoteExport;
   declare _pattern: string | null;
+  declare _matcher: TermMatcher | null;
+  declare relationGraph: RelationGraph;
+  declare bridgeCardCache: BridgeCardCache;
   declare _indexBuildId: number;
   declare _indexKeysByCompact: Map<string, string>;
   declare _matchKeysByCompact: Map<string, string>;
   declare _rebuildTimer: number | null;
   declare _popover: HTMLElement | null;
   declare _popoverComp: Component | null;
+  declare _occAbort: AbortController | null;
   declare readerHover: ReaderHover;
   declare _occCache: Map<string, Occurrence[]>;
   declare _encounters: Record<string, EncounterSummary>;
@@ -130,7 +137,7 @@ export class LexisPluginBase extends Plugin {
   declare applyPopoverAppearance: (popover: HTMLElement) => void;
   declare updateStatusBar: () => void;
   declare bridgeWordList: () => unknown;
-  declare bridgeWordDetail: (key: string | null, language?: string | null) => Promise<unknown>;
+  declare bridgeWordDetail: (key: string | null, language?: string | null, preload?: boolean) => Promise<unknown>;
   declare bridgeWordOccurrences: (key: string | null, language?: string | null) => Promise<unknown>;
   declare bridgeDeleteWord: (key: string) => Promise<unknown>;
   declare bridgeAddWord: (payload: Record<string, unknown>) => Promise<unknown>;

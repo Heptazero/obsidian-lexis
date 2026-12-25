@@ -38,7 +38,7 @@ interface BridgePlugin {
   t(key: string, vars?: Record<string, string | number | boolean | null | undefined>): string;
   updateStatusBar(): void;
   bridgeWordList(): unknown;
-  bridgeWordDetail(key: string | null, language?: string | null): Promise<unknown>;
+  bridgeWordDetail(key: string | null, language?: string | null, preload?: boolean): Promise<unknown>;
   bridgeWordOccurrences(key: string | null, language?: string | null): Promise<unknown>;
   bridgeDeleteWord(key: string): Promise<unknown>;
   bridgeAddWord(payload: Record<string, unknown>): Promise<unknown>;
@@ -130,7 +130,13 @@ function createBridgeServer({ Notice, Platform }: BridgeServerDeps) {
       const token = (Array.isArray(tokenHeader) ? tokenHeader[0] : tokenHeader) || url.searchParams.get("token") || "";
       if (!plugin.settings.bridgeToken || token !== plugin.settings.bridgeToken) return send(401, { ok: false, error: "bad-token" });
       if (path === "/words" && req.method === "GET") return send(200, plugin.bridgeWordList());
-      if (path === "/word" && req.method === "GET") return send(200, await plugin.bridgeWordDetail(url.searchParams.get("key") || url.searchParams.get("w"), url.searchParams.get("lang")));
+      if (path === "/word" && req.method === "GET") {
+        return send(200, await plugin.bridgeWordDetail(
+          url.searchParams.get("key") || url.searchParams.get("w"),
+          url.searchParams.get("lang"),
+          url.searchParams.get("preload") === "1",
+        ));
+      }
       if (path === "/occurrences" && req.method === "GET") return send(200, await plugin.bridgeWordOccurrences(url.searchParams.get("key"), url.searchParams.get("lang")));
       if (path === "/word" && req.method === "DELETE") return send(200, await plugin.bridgeDeleteWord(url.searchParams.get("key") || ""));
       if (path === "/add" && req.method === "POST") return send(200, await plugin.bridgeAddWord(await this.readBody(req)));

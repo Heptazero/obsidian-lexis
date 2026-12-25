@@ -6,6 +6,55 @@ const DEFAULT_CFG = { ...defaultConnection, token: "", highlight: true, showMemo
 const REQUEST_TIMEOUT_MS = 15000;
 const OCCURRENCE_TIMEOUT_MS = 30000;
 const inFlight = new Map();
+const lowPriorityQueue = [];
+const pendingPromotions = new Map();
+let activeHighPriority = 0;
+let activeLowPriority = 0;
+
+function drainLowPriority() {
+  while (activeHighPriority === 0 && activeLowPriority < 1 && lowPriorityQueue.length) {
+    const next = lowPriorityQueue.shift();
+    if (!next || next.started) continue;
+    next.started = true;
+    activeLowPriority++;
+    next.run().finally(() => {
+      activeLowPriority--;
+      drainLowPriority();
+    });
+  }
+}
+
+function schedulePriority(id, priority, task) {
+  if (priority !== "low") {
+    activeHighPriority++;
+    return Promise.resolve().then(task).finally(() => {
+      activeHighPriority--;
+      drainLowPriority();
+    });
+  }
+  return new Promise((resolve, reject) => {
+    const item = {
+      started: false,
+      run: () => {
+        pendingPromotions.delete(id);
+        return Promise.resolve().then(task).then(resolve, reject);
+      },
+    };
+    pendingPromotions.set(id, () => {
+      if (item.started) return;
+      item.started = true;
+      const idx = lowPriorityQueue.indexOf(item);
+      if (idx >= 0) lowPriorityQueue.splice(idx, 1);
+      activeHighPriority++;
+      item.run().finally(() => {
+        activeHighPriority--;
+        drainLowPriority();
+      });
+    });
+    lowPriorityQueue.push(item);
+    drainLowPriority();
+  });
+}
 
 async function getCfg() {
   const { cfg } = await chrome.storage.local.get("cfg");
@@ -92,8 +141,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         const query = { key: msg.key };
         if (msg.language === "en" || msg.language === "zh") query.lang = msg.language;
         const occurrences = msg.type === "occurrences";
-        sendResponse(await sharedRequest(msg.type, JSON.stringify(query), () => api(cfg, occurrences ? "/occurrences" : "/word",
-          { query, timeoutMs: occurrences ? OCCURRENCE_TIMEOUT_MS : REQUEST_TIMEOUT_MS })));
+        const isLow = msg.priority === "low";
+        const flightId = `${msg.type}:${JSON.stringify(query)}`;
+        if (!isLow) pendingPromotions.get(flightId)?.();
+        const requestQuery = isLow && !occurrences ? { ...query, preload: "1" } : query;
+        sendResponse(await sharedRequest(msg.type, JSON.stringify(query), () => schedulePriority(flightId, isLow ? "low" : "high", () => api(cfg, occurrences ? "/occurrences" : "/word",
+          { query: requestQuery, timeoutMs: occurrences ? OCCURRENCE_TIMEOUT_MS : REQUEST_TIMEOUT_MS }))));
         return;
       }
       if (msg.type === "delete") {

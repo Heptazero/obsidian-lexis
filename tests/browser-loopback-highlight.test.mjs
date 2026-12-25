@@ -5,9 +5,9 @@ import vm from "node:vm";
 
 const scanSource = await readFile("pkg/browser-extension/content-scan.js", "utf8");
 
-function fixture(href, native = true) {
+function fixture(href, native = true, styles = {}) {
   const parent = { isConnected: true, child: null };
-  const text = { nodeType: 3, nodeValue: "An issue and a fork.", isConnected: true, parentElement: parent };
+  const text = { nodeType: 3, nodeValue: "An issue and a fork and alpha.", isConnected: true, parentElement: parent };
   parent.child = text;
   const registry = new Map();
   let observer;
@@ -27,10 +27,10 @@ function fixture(href, native = true) {
       parentAcross: () => null,
     },
     cfg: { highlight: true },
-    regex: /issue|fork/gi,
+    regex: /issue|fork|alpha/gi,
     resolveMatchKey: (word) => word.toLowerCase(),
-    keySet: new Set(["issue", "fork"]),
-    inlineStyleFor: (key) => key === "fork" ? "text-decoration-line:none;background:none" : "text-decoration-line:underline",
+    keySet: new Set(["issue", "fork", "alpha"]),
+    inlineStyleFor: (key) => styles[key] || (key === "fork" ? "text-decoration-line:none;background:none" : "text-decoration-line:underline;text-decoration-style:wavy;text-decoration-color:#7c5cff"),
     NodeFilter: { SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 },
     document: {
       addEventListener() {},
@@ -64,48 +64,47 @@ function fixture(href, native = true) {
   };
 }
 
-test("loopback highlighting keeps the exact text node that the page renderer owns", () => {
-  for (const host of ["127.0.0.1", "localhost", "[::1]"]) {
-    const f = fixture(`http://${host}:5173/`);
+test("modern web pages use non-mutating CSS highlights and keep renderer-owned text nodes", () => {
+  for (const href of ["http://127.0.0.1:5173/", "http://localhost:5173/", "http://[::1]:5173/", "https://example.com/article", "https://www.bilibili.com/video/1"]) {
+    const f = fixture(href, true);
     f.scan();
     f.scan();
     const ranges = [...f.registry.get("lexis-loopback-term")];
     assert.equal(f.parent.child, f.text);
     assert.equal(f.replacements(), 0);
-    assert.equal(ranges.length, 1, "hidden entries and duplicate scans must not add ranges");
+    assert.equal(ranges.length, 2, "hidden entries and duplicate scans must not add ranges");
     assert.equal(ranges[0].startContainer, f.text);
     assert.equal(f.text.nodeValue.slice(ranges[0].startOffset, ranges[0].endOffset), "issue");
   }
 });
 
-test("Bilibili uses the same non-mutating mode without matching unrelated domains", () => {
-  for (const href of ["https://www.bilibili.com/video/1", "https://bilibili.com/video/1"]) {
-    const f = fixture(href);
-    f.scan();
-    assert.equal(f.parent.child, f.text);
-    assert.equal(f.registry.get("lexis-loopback-term").size, 1);
-  }
-  const unrelated = fixture("https://notbilibili.com/");
-  unrelated.scan();
-  assert.equal(unrelated.replacements(), 1);
+test("distinct highlight styles cluster into separate CSS highlight buckets", () => {
+  const f = fixture("https://docs.example.com/", true, {
+    issue: "text-decoration-line:underline;text-decoration-style:wavy;text-decoration-color:#ff0000",
+    alpha: "background-color:rgba(0,200,100,0.3);border-radius:3px;text-decoration-line:none",
+  });
+  f.scan();
+  assert.equal(f.replacements(), 0);
+  assert.equal(f.registry.size, 2);
+  assert.equal(f.registry.get("lexis-loopback-term").size, 1);
+  assert.equal(f.registry.get("lexis-term-1").size, 1);
 });
 
-test("Gemini keeps renderer-owned text with or without native highlights", () => {
-  for (const native of [true, false]) {
-    const f = fixture("https://gemini.google.com/app", native);
+test("strict hosts never fall back to DOM replacement, while legacy browsers on normal sites do", () => {
+  for (const href of ["http://localhost:3000/", "https://gemini.google.com/app", "https://www.bilibili.com/video/1"]) {
+    const f = fixture(href, false);
     f.scan();
     assert.equal(f.parent.child, f.text);
     assert.equal(f.replacements(), 0);
-    assert.equal(f.registry.get("lexis-loopback-term")?.size ?? 0, native ? 1 : 0);
   }
-  for (const href of ["https://www.google.com/search", "https://gemini.google.com.example.test/"]) {
-    const f = fixture(href);
-    f.scan();
-    assert.equal(f.replacements(), 1);
+  for (const href of ["https://notbilibili.com/", "https://www.google.com/search", "https://localhost.example.test/"]) {
+    const legacy = fixture(href, false);
+    legacy.scan();
+    assert.equal(legacy.replacements(), 1);
   }
 });
 
-test("loopback updates discard obsolete ranges after changing, hiding, or removing a node", () => {
+test("native updates discard obsolete ranges after changing, hiding, or removing a node", () => {
   const f = fixture("http://127.0.0.1:5173/");
   f.scan();
   f.text.nodeValue = "Another issue";
@@ -126,17 +125,14 @@ test("loopback updates discard obsolete ranges after changing, hiding, or removi
   assert.equal(ranges.size, 0);
 });
 
-test("loopback never falls back to DOM replacement; clearing only removes Lexis ranges", () => {
-  const unsupported = fixture("http://localhost:3000/", false);
-  unsupported.scan();
-  assert.equal(unsupported.parent.child, unsupported.text);
-  assert.equal(unsupported.replacements(), 0);
-  const f = fixture("http://localhost:3000/");
+test("clearing removes only Lexis highlight buckets and preserves page-owned highlights", () => {
+  const f = fixture("https://example.com/page", true, {
+    issue: "text-decoration-line:underline;text-decoration-style:wavy;text-decoration-color:#ff0000",
+    alpha: "background-color:rgba(0,200,100,0.3);text-decoration-line:none",
+  });
   f.registry.set("page-owned-highlight", new Set());
   f.scan();
+  assert.equal(f.registry.size, 3);
   f.context.unwrapAll();
   assert.deepEqual([...f.registry.keys()], ["page-owned-highlight"]);
-  const remote = fixture("https://localhost.example.test/");
-  remote.scan();
-  assert.equal(remote.replacements(), 1);
 });

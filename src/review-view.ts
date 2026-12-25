@@ -14,6 +14,11 @@ import { renderReviewActions } from "./review-actions";
 import { createReviewImagePreview } from "./review-image-preview";
 import { ReviewBatch, practiceCounts, restorePracticeStore, type PracticeUndo } from "./review-batch";
 import { renderBatchContinuation } from "./review-batch-controls";
+import { renderReviewPeek } from "./review-peek";
+import { spreadSplitSiblings } from "./review-siblings";
+import { needsReviewRewrite, renderRewriteHint } from "./review-rewrite";
+import { ReviewRevisionModal } from "./review-revision-modal";
+import { reviseSessionKeys } from "./review-revision";
 import type { LexisSettings, ReviewCardState, ReviewItem, ReviewOptions, ReviewStateSnapshot } from "./types";
 
 interface ReviewSchedule {
@@ -40,6 +45,7 @@ interface ReviewSession {
   pos: number;
   reviewed: number;
   revealed: boolean;
+  assisted?: boolean;
   undoStack: ReviewUndo[];
   options: ReviewOptions;
   batch?: ReviewBatch;
@@ -54,6 +60,7 @@ interface ReviewRuntime {
   saveReviewSession(leaf: WorkspaceLeaf, session: ReviewSession): void;
   buildQueue(options: ReviewOptions): Promise<ReviewItem[]>;
   getTags(file: TFile): Set<string>;
+  isInlineSourceFile?(file: TFile): boolean;
   openReview(options?: ReviewOptions): Promise<void>;
   configureReview(options: ReviewOptions): void;
   reviewDashboard?: {refresh():void};
@@ -100,6 +107,8 @@ const createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown }: Rev
   _frontComp: Component | null = null;
   _imagePreview: HTMLElement | null = null;
   private grading = false;
+  private assisted = false;
+  private disposePeek?: () => void;
   private reviewNavigation: ReviewNavigation;
   private mobileLayout: ReviewMobileLayout | null = null;
 
@@ -124,10 +133,13 @@ const createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown }: Rev
     this.undoStack = saved.undoStack; this.options = saved.options;
     this.batch = saved.batch || null;
     this.render();
+    this.assisted = !!saved.assisted;
+    if (this.assisted && this.currentItem && this.rateBar) this.renderRateButtons(this.currentItem);
     if (saved.revealed) await this.reveal();
   }
-  async onClose() { this.saveSession(); this.mobileLayout?.dispose(); if (this._comp) this._comp.unload(); if (this._frontComp) this._frontComp.unload(); this.closeImagePreview(); }
+  async onClose() { this.saveSession(); this.disposePeek?.(); this.mobileLayout?.dispose(); if (this._comp) this._comp.unload(); if (this._frontComp) this._frontComp.unload(); this.closeImagePreview(); }
   async refresh() {
+    this.disposePeek?.();
     this.contentEl.empty();
     this.contentEl.createDiv({ cls: "lexis-rv-loading", text: this.plugin.t("common.loading") });
     const pool = await this.plugin.buildQueue({...this.options,batchSize:null,targetKeys:undefined,dailyCardLimit:undefined});
@@ -139,6 +151,7 @@ const createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown }: Rev
   }
 
   render() {
+    this.disposePeek?.(); this.disposePeek = undefined;
     const c = this.contentEl;
     c.empty(); this.rateBar = null; c.addClass("lexis-review"); c.setCssStyles({ paddingBottom: "" });
     if (this.pos >= this.queue.length && this.options.mode === "cram" && this.batch) {
@@ -148,6 +161,7 @@ const createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown }: Rev
     if (this.pos >= this.queue.length) { this.renderDone(c); return; }
     if (this._frontComp) { this._frontComp.unload(); this._frontComp = null; }
     this.revealed = false;
+    this.assisted = false;
     const item = this.currentItem = this.queue[this.pos];
     const topbar = c.createDiv({ cls: "lexis-rv-topbar" });
     if (this.options.mode === "cram" && this.batch) topbar.createDiv({cls:"lexis-dim",text:this.plugin.t("setup.round",{round:this.batch.round,rounds:this.batch.rounds})});
@@ -199,6 +213,12 @@ const createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown }: Rev
     }
     this.backEl = card.createDiv({ cls: "lexis-rv-back" });
     this.backEl.setCssStyles({ display: "none" });
+    if (this.options.mode !== "cram" && !this.isMultiCloze(item) && needsReviewRewrite(item.card.history)) renderRewriteHint(
+      card, (key) => this.plugin.t(key), () => { void this.openSource(item); }, () => { void this.suspend(); });
+    this.disposePeek = renderReviewPeek(card, item, this.app, (key) => this.plugin.t(key), renderLexisMarkdown, () => {
+      if (!this.revealed) this.assisted = true;
+      return this.assisted;
+    }, () => this.skip(), () => { void this.openSource(item); });
     if (this.isMultiCloze(item)) {
       this.showBtn = c.createDiv({ cls: "lexis-rv-show-actions" });
       const one = this.showBtn.createEl("button", { cls: "mod-cta lexis-rv-show", text: this.plugin.t("review.showOne") });
@@ -220,6 +240,10 @@ const createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown }: Rev
   }
   renderRateButtons(item: ReviewItem) {
     this.rateBar.empty();
+    if (this.assisted) {
+      this.rateBar.createEl("button", { cls: "lexis-rv-btn", text: this.plugin.t("review.peekSkip") }).onclick = () => this.skip();
+      return;
+    }
     const grades: Array<[number, string]> = [[1, "review.again"], [2, "review.hard"], [3, "review.good"], [4, "review.easy"]];
     for (const [g, key] of grades) {
       const ivl = this.options.mode === "cram" ? null : this.plugin.scheduleCard(item.card, g).interval;
@@ -229,14 +253,15 @@ const createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown }: Rev
       b.addEventListener("click", () => { void this.grade(g); });
     }
   }
-  isMultiCloze(item: ReviewItem | null): item is ReviewItem {
+  isMultiCloze(item: ReviewItem | null): boolean {
     return !!item && item.type === "syntax" && item.syntax?.kind === "cloze" && (item.syntax.members?.length || 0) > 1;
   }
   async showAnswer(mode: ClozeRevealMode) {
     const item = this.currentItem;
-    if (this.isMultiCloze(item)) {
+    if (item && this.isMultiCloze(item)) {
       const selected = chooseClozeRevealMode(item, mode);
-      this.queue.splice(this.pos, 1, selected.current, ...selected.remaining);
+      if (this.options.mode === "cram") this.queue.splice(this.pos, 1, selected.current, ...selected.remaining);
+      else spreadSplitSiblings(this.queue, this.pos, selected.current, selected.remaining);
       this.currentItem = selected.current;
       this.renderRateButtons(selected.current);
       if (this.wordEl) await this.renderSyntaxFront(this.wordEl, selected.current);
@@ -245,6 +270,7 @@ const createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown }: Rev
   }
   async reveal() {
     if (this.revealed) return;
+    if (this.assisted && this.currentItem) this.renderRateButtons(this.currentItem);
     this.revealed = true;
     this.showBtn.setCssStyles({ display: "none" });
     this.backEl.setCssStyles({ display: "" });
@@ -282,7 +308,7 @@ const createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown }: Rev
     this.mobileLayout?.update();
   }
   async grade(g: number) {
-    if (this.grading) return;
+    if (this.grading || this.assisted) return;
     if (!this.revealed) { new Notice(this.plugin.t("review.revealFirst")); return; }
     const item = this.currentItem;
     this.grading = true;
@@ -337,16 +363,27 @@ const createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown }: Rev
   saveSession(): void {
     this.plugin.saveReviewSession(this.leaf, {
       queue: this.queue, pos: this.pos, reviewed: this.reviewed, revealed: this.revealed,
+      assisted: this.assisted,
       undoStack: this.undoStack, options: this.options, batch:this.batch || undefined,
     });
   }
   async openSource(item: ReviewItem) {
+    if (!this.revealed) this.assisted = true;
     const leaf = await this.reviewNavigation.openFile(item.file);
     if (item.syntax && leaf.view instanceof MarkdownView) {
       const position = { line: item.syntax.line, ch: 0 };
       leaf.view.editor.setCursor(position);
       leaf.view.editor.scrollIntoView({ from: position, to: position }, true);
     }
+  }
+  reviseCurrent(): void {
+    const item = this.currentItem;
+    if (!item?.syntax || this.grading) return;
+    const delimiter = this.plugin.isInlineSourceFile?.(item.file) ? this.plugin.settings.inlineEntryDelimiter : undefined;
+    new ReviewRevisionModal(this.app, this.plugin, item, delimiter, (pairs) => {
+      this.options = { ...this.options, targetKeys: reviseSessionKeys(this.options.targetKeys, pairs) };
+      return this.refresh();
+    }).open();
   }
   onKey(e: KeyboardEvent) {
     if (this.app.workspace.getMostRecentLeaf() !== this.leaf) return;
@@ -358,6 +395,11 @@ const createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown }: Rev
     if (e.key === "z" || e.key === "Z") { e.preventDefault(); void this.undo(); return; }
     if (e.key === "s" || e.key === "S") { e.preventDefault(); this.skip(); return; }
     if (this.pos >= this.queue.length) return;
+    if (e.key.toLowerCase() === "c" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const peek = this.contentEl.querySelector<HTMLDetailsElement>(".lexis-rv-peek");
+      if (peek) { e.preventDefault(); peek.open = !peek.open; }
+      return;
+    }
     if (e.code === "Space") { e.preventDefault(); if (!this.revealed) void this.showAnswer("one"); return; }
     if (this.revealed && ["1", "2", "3", "4"].includes(e.key)) { e.preventDefault(); void this.grade(Number(e.key)); }
   }
@@ -413,7 +455,8 @@ const createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown }: Rev
   }
   skip() {
     if (this.pos >= this.queue.length) return;
-    this.queue.push(this.queue[this.pos]);
+    if (this.assisted) this.batch?.deferWithoutGrading(this.queue[this.pos]);
+    else this.queue.push(this.queue[this.pos]);
     this.pos++;
     this.render();
   }

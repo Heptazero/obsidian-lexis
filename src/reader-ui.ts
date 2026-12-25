@@ -50,6 +50,7 @@ function createReaderUi({ buildCurveSVG, recentReviewDates, FSRS, addDaysStr, da
   declare readerHover: ReaderHover;
   declare _popover: HTMLElement | null;
   declare _popoverComp: ObsidianComponent | null;
+  declare _occAbort?: AbortController | null;
   declare _manualLookupAnchor: HTMLElement | null;
   declare _manualLookupSource: HighlightSource | null;
   declare _occLeaf: WorkspaceLeaf | null;
@@ -58,7 +59,7 @@ function createReaderUi({ buildCurveSVG, recentReviewDates, FSRS, addDaysStr, da
   declare renderReverseRelations: (element: HTMLElement, file: ObsidianTFile, type: string) => Promise<number>;
   declare renderTypedRelations: (element: HTMLElement, file: ObsidianTFile) => Promise<number>;
   declare getCuratedSourcePaths: (file: ObsidianTFile) => Promise<Set<string>>;
-  declare findOccurrences: (word: string) => Promise<Occurrence[]>;
+  declare findOccurrences: (word: string, options?: { signal?: AbortSignal }) => Promise<Occurrence[]>;
   declare occurrenceLabel: (occurrence: Occurrence) => string;
   declare addExampleToWord: (wordFile: ObsidianTFile, sentence: string, sourceFile?: ObsidianTFile | null, page?: number) => Promise<boolean>;
   declare extractSentence: (content: string, index: number) => string;
@@ -322,9 +323,15 @@ function createReaderUi({ buildCurveSVG, recentReviewDates, FSRS, addDaysStr, da
         const occTitle = body.createDiv({ cls: "lexis-section-title", text: `📍 ${this.t("popover.occurrences", { count: "…" })}` });
         const occWrap = body.createDiv();
         occWrap.setText(this.t("common.searching"));
-        const rawList = await this.findOccurrences(entry.display);
-        if (this._popover === pop) {
-          const curated = await this.getCuratedSourcePaths(entry.file);
+        this._occAbort?.abort();
+        const occAbort = new AbortController();
+        this._occAbort = occAbort;
+        const [rawList, curated] = await Promise.all([
+          this.findOccurrences(entry.display, { signal: occAbort.signal }),
+          this.getCuratedSourcePaths(entry.file),
+        ]);
+        if (this._occAbort === occAbort) this._occAbort = null;
+        if (this._popover === pop && !occAbort.signal.aborted) {
           const list = rawList.filter((occurrence) => !curated.has(occurrence.file.basename.toLowerCase()));
           occTitle.setText(`📍 ${this.t("popover.occurrences", { count: list.length })}`);
           occWrap.empty();
@@ -342,7 +349,8 @@ function createReaderUi({ buildCurveSVG, recentReviewDates, FSRS, addDaysStr, da
             const src = d.createSpan({ cls: "lexis-occ-src", text: " ↗ " + this.occurrenceLabel(o) });
             src.addEventListener("click", () => { void this.openOccurrence(o.file, entry.display, o.page); });
           }
-          this.positionPopover(pop, spanEl);
+          // Keep current placement stable if user is already hovering inside the popover.
+          if (!pop.matches(":hover")) this.positionPopover(pop, spanEl);
         }
       }
       this.positionPopover(pop, spanEl);

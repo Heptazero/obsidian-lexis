@@ -14,7 +14,7 @@ const bundle = await build({
   plugins: [{ name: "isolated-obsidian-imports", setup(api) {
     api.onResolve({ filter: /^(obsidian|@codemirror\/state|@codemirror\/view)$/ }, (args) => ({ path: args.path, namespace: "fixture" }));
     api.onLoad({ filter: /.*/, namespace: "fixture" }, () => ({
-      contents: "export const Platform={isMobile:false},StateEffect={},RangeSetBuilder={},Decoration={},ViewPlugin={},editorInfoField=undefined; export class Menu {} export class MarkdownView {} export class Modal {} export class Notice {} export class MarkdownRenderChild {} export class AbstractInputSuggest {} export class Setting {} export function setIcon() {} export function prepareFuzzySearch() {}",
+      contents: "export const Platform={isMobile:false},StateEffect={},StateField={},RangeSetBuilder={},Decoration={},ViewPlugin={},editorInfoField=undefined; export class Menu {} export class MarkdownView {} export class Modal {} export class Notice {} export class MarkdownRenderChild {} export class AbstractInputSuggest {} export class Setting {} export function setIcon() {} export function prepareFuzzySearch() {}",
       loader: "js",
     }));
   } }],
