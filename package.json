@@ -1,6 +1,6 @@
 {
   "name": "obsidian-lexis",
-  "version": "1.17.30",
+  "version": "1.18.0",
   "private": true,
   "scripts": {
     "dev": "node esbuild.config.mjs",
