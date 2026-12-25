@@ -6,3 +6,5 @@ node_modules/
 pkg/zotero-extension/dist/
 pkg/browser-extension/dist/
 pkg/marginnote-extension/dist/
+pkg/desktop-macos/.build/
+pkg/desktop-macos/dist/

@@ -9,6 +9,7 @@ export default defineConfig(
     "pkg/browser-extension",
     "pkg/zotero-extension",
     "pkg/marginnote-extension",
+    "pkg/desktop-macos",
     "scripts",
     "tests",
     "esbuild.config.mjs",
