@@ -2,6 +2,12 @@
 
 [简体中文](./README.zh-CN.md)
 
+[![Obsidian Downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2Fmaster%2Fcommunity-plugin-stats.json&query=%24%5B%27lexis%27%5D.downloads&label=Obsidian%20Downloads&color=7c5cff&style=flat-square)](https://obsidian.md/plugins?id=lexis)
+[![Latest Release](https://img.shields.io/github/v/release/Heptazero/obsidian-lexis?style=flat-square&color=5b3fd9)](https://github.com/Heptazero/obsidian-lexis/releases/latest)
+[![License](https://img.shields.io/github/license/Heptazero/obsidian-lexis?style=flat-square)](./LICENSE)
+
+![Lexis demo — highlight terms across articles, papers, and books, linked to your Obsidian vault](./docs/media/lexis-demo.gif)
+
 **Lexis turns ordinary Markdown atomic notes into a personal glossary that appears where you read.** A note title and its aliases become terms. When one of those terms appears again, Lexis highlights it automatically, shows the original note on hover, and can open that note for the full context.
 
 The main workflow is simple: write an atomic note for a concept, person, method, or name once; recognize it everywhere afterwards. This works in Markdown, PDF, supported EPUB readers, browser pages, and Zotero. Your notes remain the source of truth.
@@ -53,6 +59,8 @@ Yes. Lexis includes FSRS review for whole notes, question-and-answer syntax, and
 ### Use atomic notes as dictionary entries
 
 Point Lexis at one or more folders, tags, individual files, or index-note links. Each atomic note title becomes an entry, frontmatter aliases become additional matching terms, and the note body remains its explanation. This is the default workflow: encounter the term, see the note, and open it when more context is needed.
+
+When names or aliases overlap, dictionaries higher in the settings list take precedence. Within the same dictionary, entry names win over aliases; remaining ties use file path and entry position for a stable result. Drag dictionaries to change priority. Other entries are not deleted.
 
 ### Keep lightweight entries in one file
 
@@ -121,6 +129,8 @@ Install **Lexis** from *Settings → Community plugins → Browse*. For manual i
 
 Chrome does not auto-update unpacked extensions. Replace the extracted folder with a newer browser release when needed.
 
+**Safari on Mac (preview):** build with `sh pkg/browser-extension/scripts/build.sh`, then load `pkg/browser-extension/dist/safari/` or `dist/lexis-web-safari-<version>.zip` using Safari 26+'s **Add Temporary Extension** option. No Xcode or paid developer account is needed for temporary loading. See the [Safari setup guide](pkg/browser-extension/INSTALL-SAFARI.md). This is a local preview pending real Safari validation, not a signed app or an iPhone/iPad installer.
+
 ### Zotero companion
 
 1. [Download Lexis for Zotero 0.2.2 (`lexis-zotero-0.2.2.xpi`)](https://github.com/Heptazero/obsidian-lexis/releases/download/zotero-v0.2.2/lexis-zotero-0.2.2.xpi).
@@ -140,7 +150,7 @@ The interface language can be switched between Chinese and English in Lexis sett
 
 ### Where data lives
 
-Dictionary notes and note-level FSRS fields stay in vault Markdown files. Encounters, review states, plans and history live in the visible **Data folder** under *Settings → Lexis → Data storage* (default `Lexis-data`; existing visible encounter folders are reused). Directory changes require the check button; undo discards the draft. Existing users' history is migrated without age pruning until they confirm a retention period there (suggested: 90 days). Current schedules are not reset. The hidden `.obsidian/plugins/lexis/data.json` contains configuration only, not learning records. Browser settings and its temporary dictionary cache remain in extension storage. Update every device before reviewing with the [new storage format](docs/learning-storage.md); sync both configuration and the visible data folder.
+Dictionary notes and note-level FSRS fields stay in vault Markdown files. Encounters, review states, plans and recent history live in the visible **Data folder** under *Settings → Lexis → Data storage* (default `Lexis-data`; existing visible encounter folders are reused). Directory changes require the check button; undo discards the draft. Detailed history defaults to 90 days and can be adjusted there without resetting current schedules. The hidden `.obsidian/plugins/lexis/data.json` contains configuration only, not learning records. Browser settings and its temporary dictionary cache remain in browser extension storage. Update every device before reviewing with the [new storage format](docs/learning-storage.md); sync both the configuration and visible data folder.
 
 ## Note blocks
 
