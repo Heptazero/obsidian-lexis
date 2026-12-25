@@ -8,6 +8,12 @@
 
 ![Lexis 演示 — 在网页、论文与书籍中自动高亮术语并实时联动 Obsidian 笔记库](./docs/media/lexis-demo.gif)
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/stats/downloads-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="./docs/stats/downloads-light.svg">
+  <img alt="Lexis Obsidian 社区下载趋势" src="./docs/stats/downloads-light.svg" width="100%">
+</picture>
+
 **Lexis 把普通 Markdown 原子笔记变成阅读时随处可见的个人词典。** 笔记标题和别名就是词条。以后再次遇到这个术语时，Lexis 会自动高亮；悬浮直接查看原子笔记，点击则可以回到原笔记阅读完整内容。
 
 主要工作流很简单：为一个概念、人物、方法或名称写一次原子笔记，以后在任何阅读内容中重新认出它。Markdown、PDF、兼容的 EPUB 阅读器、浏览器和 Zotero 都可以继续使用同一套笔记。
@@ -92,7 +98,6 @@ Lexis 会高亮已收录的词，悬停显示笔记。支持：
 划词后可以加入指定词典、收藏出处或设为已有词条的别名。Obsidian 始终是唯一数据源；浏览器与 Zotero 通过带令牌的本机回环桥接访问数据。
 
 Obsidian 中每个词典都有独立高亮开关。Lexis Web 则按网站单独保存词典显示状态：从扩展弹窗控制当前网站显示哪些词典。浏览器选择不会覆盖 Obsidian 设置，切换后当前页面立即更新。
-<img width="727" height="465" alt="image" src="https://github.com/user-attachments/assets/3e510943-d126-40f3-b9b4-7a4edd02e51a" />
 
 ### 可选：复习少数需要刻意记忆的词条
 
