@@ -9,6 +9,7 @@ import { dictionaryMessages } from "./dictionary-i18n";
 import { reviewSetupMessages } from "./review-setup-i18n";
 import { selectionPillMessages } from "./selection-pill-i18n";
 import { readerMessages } from "./reader-i18n";
+import { reviewFlowMessages } from "./review-flow-i18n";
 
 interface TranslationPair {
   zh: string;
@@ -27,6 +28,7 @@ const MESSAGES: Record<string, TranslationPair> = {
   ...reviewLibraryMessages,
   ...selectionPillMessages,
   ...readerMessages,
+  ...reviewFlowMessages,
   "language.name": { zh: "界面语言", en: "Interface language" },
   "language.zh": { zh: "中文", en: "中文" },
   "language.en": { zh: "English", en: "English" },

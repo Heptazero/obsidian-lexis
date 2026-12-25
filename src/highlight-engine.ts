@@ -1,7 +1,7 @@
 "use strict";
 
-import { Decoration, type DecorationSet, type EditorView, type ViewUpdate, ViewPlugin } from "@codemirror/view";
-import { RangeSetBuilder, StateEffect, type Extension, type StateEffectType } from "@codemirror/state";
+import type { EditorView } from "@codemirror/view";
+import type { Extension, StateEffectType } from "@codemirror/state";
 import * as obsidian from "obsidian";
 import type { App, MarkdownPostProcessorContext, Notice as ObsidianNotice, TFile, View, WorkspaceLeaf } from "obsidian";
 import type { OccurrenceSearch } from "./occurrence-search";
@@ -13,6 +13,8 @@ import { resolveEntryColorToken } from "./entry-colors";
 import { automaticHighlighting } from "./highlight-mode";
 import type { EpubHighlights } from "./epub-highlights";
 import { preferredDictionary, type resolveDictionaries } from "./dictionary-sources";
+import type { TermMatcher } from "./term-matcher";
+import { createLiveHighlightExtension } from "./live-highlight-extension";
 
 type HighlightStyleOptions = { external?: boolean; pdf?: boolean };
 // Foreign EPUB documents provide native DOM APIs, not Obsidian's global extensions.
@@ -44,6 +46,7 @@ function createHighlightEngine({ Notice, boundedSource, compactMixedScriptSpacin
   declare _indexBuildId: number;
   declare _rebuildTimer: number;
   declare _pattern: string | null;
+  declare _matcher: TermMatcher | null;
   declare _indexKeysByCompact: Map<string, string>;
   declare _matchKeysByCompact: Map<string, string>;
   declare statusBar: { update(): void };
@@ -221,7 +224,7 @@ function createHighlightEngine({ Notice, boundedSource, compactMixedScriptSpacin
       const pm = view.previewMode;
       if (pm?.containerEl) {
         refreshReadingHighlightsInPlace(pm.containerEl, (root) => {
-          if (!automaticHighlighting(this.settings) || !this._pattern || !this.index.size) return;
+          if (!automaticHighlighting(this.settings) || (!this._matcher && !this._pattern) || !this.index.size) return;
           const selfKeys = this.selfKeysFor(view.file?.path || "");
           const sections = Array.from(root.querySelectorAll<HTMLElement>(".markdown-preview-section"));
           const targets = sections.length ? sections.filter((section) => !section.parentElement?.closest(".markdown-preview-section")) : [root];
@@ -243,18 +246,19 @@ function createHighlightEngine({ Notice, boundedSource, compactMixedScriptSpacin
 
   // ---------- 阅读模式高亮 ----------
   highlightElement(el: HTMLElement, ctx: MarkdownPostProcessorContext): void {
-    if (!automaticHighlighting(this.settings) || !this._pattern || !this.index.size) return;
+    if (!automaticHighlighting(this.settings) || (!this._matcher && !this._pattern) || !this.index.size) return;
     if (el.closest && el.closest(".lexis-popover,.lexis-library-preview,.lexis-log-row-content")) return;
     const selfKeys = ctx && ctx.sourcePath ? this.selfKeysFor(ctx.sourcePath) : null;
     this.wrapMatchesInElement(el, "code,pre,a,.lexis-hl,.lexis-popover,.math,.tag", {}, selfKeys);
   }
-  // 把 el 内文本节点里命中词库的片段包成 <span class="lexis-hl">(供阅读模式 + PDF 复用)。
+  // 把 el 内文本节点里命中词库的片段包成 <span class="lexis-hl">(供阅读模式 + EPUB 复用)。
   // rejectSelector:父元素命中则跳过该文本节点(避免重复包/包进代码块等)。
   // excludeKeys:命中这些 key 时只留纯文本不高亮(词条笔记里不高亮自己的标题/别名,但别的词照常高亮)。
   wrapMatchesInElement(el: HTMLElement, rejectSelector: string, styleOpts: HighlightStyleOptions = {}, excludeKeys: Set<string> | null = null): void {
-    if (!this._pattern || !this.index.size) return;
+    const matcher = this._matcher;
+    if ((!matcher && !this._pattern) || !this.index.size) return;
     const doc: NativeTextDocument = el.ownerDocument;
-    const regex = new RegExp(this._pattern, "gi");
+    const fallbackRegex = matcher ? null : new RegExp(this._pattern, "gi");
     const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
       acceptNode: (node) => {
         if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
@@ -268,19 +272,47 @@ function createHighlightEngine({ Notice, boundedSource, compactMixedScriptSpacin
     while ((n = walker.nextNode())) if (n.nodeType === Node.TEXT_NODE) targets.push(n as Text);
     for (const node of targets) {
       const text = node.nodeValue || "";
-      regex.lastIndex = 0;
-      if (!regex.test(text)) continue;
-      regex.lastIndex = 0;
+      if (matcher) {
+        const matches = matcher.findMatches(text);
+        if (!matches.length) continue;
+        const frag = doc.createDocumentFragment();
+        let last = 0;
+        for (const match of matches) {
+          if (match.start > last) frag.appendChild(doc.createTextNode(text.slice(last, match.start)));
+          const slice = text.slice(match.start, match.end);
+          const key = this.index.has(match.key) ? match.key : this.resolveMatchKey(slice);
+          if (excludeKeys && excludeKeys.has(key)) {
+            frag.appendChild(doc.createTextNode(slice));
+            last = match.end;
+            continue;
+          }
+          const entry = this.index.get(key);
+          const span = doc.createElement("span");
+          span.className = "lexis-hl";
+          span.textContent = slice;
+          span.dataset.lexisKey = key;
+          span.setAttribute("style", this.inlineStyleForEntry(entry, styleOpts));
+          frag.appendChild(span);
+          last = match.end;
+        }
+        if (last < text.length) frag.appendChild(doc.createTextNode(text.slice(last)));
+        node.parentNode?.replaceChild(frag, node);
+        continue;
+      }
+      if (!fallbackRegex) continue;
+      fallbackRegex.lastIndex = 0;
+      if (!fallbackRegex.test(text)) continue;
+      fallbackRegex.lastIndex = 0;
       const frag = doc.createDocumentFragment();
       let last = 0;
       let m: RegExpExecArray | null;
-      while ((m = regex.exec(text))) {
+      while ((m = fallbackRegex.exec(text))) {
         if (m.index > last) frag.appendChild(doc.createTextNode(text.slice(last, m.index)));
         const key = this.resolveMatchKey(m[0]);
         if (excludeKeys && excludeKeys.has(key)) {
           frag.appendChild(doc.createTextNode(m[0]));
           last = m.index + m[0].length;
-          if (m[0].length === 0) regex.lastIndex++;
+          if (m[0].length === 0) fallbackRegex.lastIndex++;
           continue;
         }
         const entry = this.index.get(key);
@@ -291,7 +323,7 @@ function createHighlightEngine({ Notice, boundedSource, compactMixedScriptSpacin
         span.setAttribute("style", this.inlineStyleForEntry(entry, styleOpts));
         frag.appendChild(span);
         last = m.index + m[0].length;
-        if (m[0].length === 0) regex.lastIndex++;
+        if (m[0].length === 0) fallbackRegex.lastIndex++;
       }
       if (last < text.length) frag.appendChild(doc.createTextNode(text.slice(last)));
       node.parentNode?.replaceChild(frag, node);
@@ -303,50 +335,21 @@ function createHighlightEngine({ Notice, boundedSource, compactMixedScriptSpacin
   setupLiveExtension() {
     try {
       const editorInfoField = obsidian.editorInfoField;
-      const refreshEffect = StateEffect.define<void>();
-      this._liveRefreshEffect = refreshEffect;
-      const buildDecorations = (view: EditorView): DecorationSet => {
-        const builder = new RangeSetBuilder<Decoration>();
-        if (!automaticHighlighting(this.settings) || !this.settings.enableLivePreview || !this._pattern) return builder.finish();
-        let selfKeys: Set<string> | null = null;
-        if (editorInfoField) {
+      const { extension, refreshEffect } = createLiveHighlightExtension({
+        isActive: () => automaticHighlighting(this.settings) && !!this.settings.enableLivePreview && !!this._matcher,
+        getMatcher: () => this._matcher,
+        getEntry: (key) => this.index.get(key),
+        inlineStyleForEntry: (entry) => this.inlineStyleForEntry(entry),
+        getSelfKeys: (view: EditorView) => {
+          if (!editorInfoField) return null;
           try {
             const info = view.state.field(editorInfoField, false);
-            if (info?.file?.path) selfKeys = this.selfKeysFor(info.file.path);
-          } catch { /* Some editor states do not expose editorInfoField. */ }
-        }
-        const regex = new RegExp(this._pattern, "gi");
-        for (const { from, to } of view.visibleRanges) {
-          const text = view.state.doc.sliceString(from, to);
-          regex.lastIndex = 0;
-          let match: RegExpExecArray | null;
-          while ((match = regex.exec(text))) {
-            const key = this.resolveMatchKey(match[0]);
-            if (selfKeys?.has(key)) {
-              if (match[0].length === 0) regex.lastIndex++;
-              continue;
-            }
-            const start = from + match.index;
-            const end = start + match[0].length;
-            const entry = this.index.get(key);
-            builder.add(start, end, Decoration.mark({ class: "lexis-hl", attributes: { "data-lexis-key": key, style: this.inlineStyleForEntry(entry) } }));
-            if (match[0].length === 0) regex.lastIndex++;
-          }
-        }
-        return builder.finish();
-      };
-      const ext = ViewPlugin.fromClass(
-        class {
-          decorations: DecorationSet;
-          constructor(view: EditorView) { this.decorations = buildDecorations(view); }
-          update(update: ViewUpdate) {
-            const indexChanged = update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(refreshEffect)));
-            if (update.docChanged || update.viewportChanged || indexChanged) this.decorations = buildDecorations(update.view);
-          }
+            return info?.file?.path ? this.selfKeysFor(info.file.path) : null;
+          } catch { return null; }
         },
-        { decorations: (v) => v.decorations }
-      );
-      this.registerEditorExtension(ext);
+      });
+      this._liveRefreshEffect = refreshEffect;
+      this.registerEditorExtension(extension);
       this.liveAvailable = true;
     } catch (err) {
       this.liveAvailable = false;

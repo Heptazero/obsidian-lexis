@@ -141,9 +141,11 @@ function createBridgeApi({ DEFAULT_SETTINGS, TFile, Component, todayStr, recentR
     const sentence = textValue(payload.sentence).trim();
     const url = textValue(payload.url).trim();
     const title = (textValue(payload.title) || url).trim().replaceAll("[", "").replaceAll("]", "");
-    const source = url ? `[${title || url}](${url})` : "";
+    // Native windows rarely expose a usable URL. Keep the application label plain, never a guessed link.
+    const desktop = textValue(payload.desktopSource).replace(/\s+/g, " ").trim().slice(0, 300)
+      .replace(/[\\[\]*_`<>#|~]/g, "\\$&");
+    const source = url ? `[${title || url}](${url})` : desktop;
     const occurrence = (sentence || source) ? { word, sentence, source, date: todayStr() } : null;
-    const dupKey = sentence || url;
     // 目标词典文件夹:payload.folder 命中词典表则用它,否则回退第一个
     const reqFolder = this.normalizeFolder(textValue(payload.folder));
     const folder = (reqFolder && this.dictFolders().includes(reqFolder)) ? reqFolder : this.primaryVocabFolder();
@@ -181,7 +183,10 @@ function createBridgeApi({ DEFAULT_SETTINGS, TFile, Component, todayStr, recentR
         }
         if (occurrence) {
           const cur = await this.app.vault.cachedRead(existing);
-          if (dupKey && (cur.includes(dupKey) || cur.includes(escapeOccurrenceHashes(dupKey)))) return { ok: true, created: false, dup: true, word, file: existing.path, dictionaries: memberships(existing) };
+          const repeated = desktop && !url
+            ? renderOccurrenceContent(this.occurrenceTemplateDefinition()?.item ?? "", this.occurrenceValues(occurrence)).trim()
+            : sentence || url;
+          if (repeated && (cur.includes(repeated) || cur.includes(escapeOccurrenceHashes(repeated)))) return { ok: true, created: false, dup: true, word, file: existing.path, dictionaries: memberships(existing) };
           const apply = (data: string) => this.insertOccurrence(data, occurrence);
           if (this.app.vault.process) await this.app.vault.process(existing, apply);
           else await this.app.vault.modify(existing, apply(cur));
@@ -332,11 +337,14 @@ function createBridgeApi({ DEFAULT_SETTINGS, TFile, Component, todayStr, recentR
       .replace(/\s*——\s*(?:\[\[[^\]]*\]\]|\[[^\]]*\]\([^\n]+\))\s*$/, "")
       .trim();
   }
+  occurrenceValues(vars: OccurrenceVars): OccurrenceVars {
+    const source = textValue(vars.source);
+    return { ...vars, source, sourceSuffix: source ? ` —— ${source}` : "" };
+  }
   insertOccurrence(data: string, vars: OccurrenceVars): string {
     const definition = this.occurrenceTemplateDefinition();
     if (!definition) return data;
-    const source = textValue(vars.source);
-    const values = { ...vars, source, sourceSuffix: source ? ` —— ${source}` : "" };
+    const values = this.occurrenceValues(vars);
     const item = renderOccurrenceContent(definition.item, values).trim();
     if (!item) return data;
     if (definition.heading) {
@@ -452,6 +460,7 @@ function createBridgeApi({ DEFAULT_SETTINGS, TFile, Component, todayStr, recentR
         popoverFontSize: this.settings.popoverFontSize,
         hoverDelayMs: this.settings.hoverDelayMs,
         selectionPillOrder: this.settings.selectionPillOrder,
+        supportsDesktopSource: true,
       },
     };
   }

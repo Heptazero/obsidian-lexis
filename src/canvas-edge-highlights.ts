@@ -1,11 +1,13 @@
 import type { LexisEntry, LexisSettings } from "./types";
 import { textHighlightMatches } from "./text-highlight-matches";
 import { automaticHighlighting } from "./highlight-mode";
+import type { TermMatcher } from "./term-matcher";
 
 interface CanvasEdgeHighlightHost {
   settings: LexisSettings;
   index: Map<string, LexisEntry>;
   _pattern: string | null;
+  _matcher?: TermMatcher | null;
   _indexBuildId: number;
   resolveMatchKey(value: string): string;
   inlineStyleForEntry(entry: LexisEntry | undefined, options?: { external?: boolean }): string;
@@ -19,11 +21,11 @@ interface DocumentState {
 
 export function edgeLabelMatches(
   text: string,
-  pattern: string | null,
+  patternOrMatcher: TermMatcher | string | null,
   resolveKey: (value: string) => string,
   index: Map<string, LexisEntry>,
 ): ReturnType<typeof textHighlightMatches> {
-  return textHighlightMatches(text, pattern, resolveKey, index);
+  return textHighlightMatches(text, patternOrMatcher, resolveKey, index);
 }
 
 function containsEdgeLabel(node: Node): boolean {
@@ -102,9 +104,10 @@ export class CanvasEdgeHighlights {
   private renderLabel(wrapper: HTMLElement): void {
     const textarea = wrapper.querySelector<HTMLTextAreaElement>("textarea");
     let layer = wrapper.querySelector<HTMLElement>(":scope > .lexis-canvas-edge-hl-layer");
-    const active = automaticHighlighting(this.host.settings) && this.host._pattern && this.host.index.size;
+    const matcherOrPattern = this.host._matcher || this.host._pattern;
+    const active = automaticHighlighting(this.host.settings) && matcherOrPattern && this.host.index.size;
     const matches = active
-      ? edgeLabelMatches(textarea?.value || "", this.host._pattern, (value) => this.host.resolveMatchKey(value), this.host.index)
+      ? edgeLabelMatches(textarea?.value || "", matcherOrPattern, (value) => this.host.resolveMatchKey(value), this.host.index)
       : [];
     if (!textarea || !matches.length) {
       layer?.remove();

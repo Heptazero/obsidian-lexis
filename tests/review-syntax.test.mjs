@@ -322,19 +322,22 @@ test("applies, suspends, and undoes one combined action across member clozes", a
   assert.equal(settings.reviewEvents.length, 0);
 });
 
-test("restores an existing whole-note schedule without treating zero as a missing snapshot", async () => {
+test("restores a whole-note schedule in the learning store without touching Markdown attributes", async () => {
   const { createReviewState } = await loadTypeScript("src/review-state.ts");
-  const frontmatter = {};
   const host = {
-    app: { fileManager: { processFrontMatter: async (_file, update) => update(frontmatter) } },
+    app: { fileManager: { processFrontMatter: async () => assert.fail("must not write Markdown") } },
     settings: { syntaxCardStates: {}, reviewHistory: {}, reviewLog: {} },
     saveSettings: async () => {},
   };
   Object.defineProperties(host, createReviewState({ todayStr: () => "2026-08-31", round2: (value) => value }));
   const item = { type: "note", file: { path: "a.md" }, card: {} };
   await host.restoreReviewItem(item, { note: { s: 0, d: 5, due: "2026-09-01", last: "2026-08-31", reps: 1, lapses: 0 } });
-  assert.equal(frontmatter["lexis-s"], 0);
-  assert.equal(frontmatter["lexis-reps"], 1);
+  assert.equal(host.settings.noteCardStates["a.md"].s, 0);
+  assert.equal(host.settings.noteCardStates["a.md"].reps, 1);
+  await host.applyReviewItemSchedule(item, { s: 3.6, d: 5, due: "2026-09-01", reps: 2, lapses: 0 });
+  assert.equal(host.settings.noteCardStates["a.md"].s, 3.6);
+  await host.restoreReviewItem(item, { note: null });
+  assert.equal(Object.keys(host.settings.noteCardStates["a.md"]).length, 0);
 });
 
 test("rejects an invalid schedule before writing frontmatter or history", async () => {

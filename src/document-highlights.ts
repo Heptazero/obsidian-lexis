@@ -2,8 +2,9 @@
 
 import type { App } from "obsidian";
 import type { HighlightStyle, LexisEntry, LexisSettings } from "./types";
-import { setPdfTargets } from "./pdf-highlight-targets";
+import { setPdfTargets, type PdfTarget } from "./pdf-highlight-targets";
 import { automaticHighlighting } from "./highlight-mode";
+import type { TermMatcher } from "./term-matcher";
 
 type HighlightStyleOptions = { external?: boolean; pdf?: boolean };
 type PdfPart = { node: Text; text: string; rect: DOMRect };
@@ -36,6 +37,7 @@ function createDocumentHighlights(): PropertyDescriptorMap {
   declare settings: LexisSettings;
   declare index: Map<string, LexisEntry>;
   declare _pattern: string | null;
+  declare _matcher?: TermMatcher | null;
   declare _pdfObserver: MutationObserver | null;
   declare _pdfDocument: Document | null;
   declare _pdfWindow: Window | null;
@@ -135,40 +137,49 @@ function createDocumentHighlights(): PropertyDescriptorMap {
   }
 
   collectPdfMatches(layer: HTMLElement): PdfCandidate[] {
-    if (!this._pattern || !this.index.size) return [];
+    const matcher = this._matcher || null;
+    if ((!matcher && !this._pattern) || !this.index.size) return [];
     const runs = this.pdfTextRuns(layer);
     if (!runs.length) return [];
     const streams = runs.map((run) => this.pdfRunStream(run));
     const candidates: PdfCandidate[] = [];
     const nodeOrder = new WeakMap<Text, number>();
-    const regex = new RegExp(this._pattern, "gi");
+    const regex = matcher ? null : new RegExp(this._pattern, "gi");
     let order = 0;
     for (const run of runs) for (const part of run.parts) if (!nodeOrder.has(part.node)) nodeOrder.set(part.node, order++);
 
+    const pushMatch = (stream: PdfStream, start: number, end: number, rawKey: string, accepts: (refs: PdfRef[]) => boolean, droppedHyphen: PdfRef | null) => {
+      const refs = stream.map.slice(start, end).filter((ref): ref is PdfRef => ref !== null);
+      if (!refs.length || !accepts(refs)) return;
+      const key = this.index.has(rawKey) ? rawKey : this.resolveMatchKey(stream.text.slice(start, end));
+      const entry = this.index.get(key);
+      if (!entry) return;
+      const byNode = new Map<Text, PdfSegment>();
+      for (const ref of refs) {
+        const current = byNode.get(ref.node);
+        if (current) { current.start = Math.min(current.start, ref.offset); current.end = Math.max(current.end, ref.offset + 1); }
+        else byNode.set(ref.node, { node: ref.node, start: ref.offset, end: ref.offset + 1 });
+      }
+      if (droppedHyphen && byNode.has(droppedHyphen.node)) {
+        const segment = byNode.get(droppedHyphen.node);
+        segment.end = Math.max(segment.end, droppedHyphen.offset + 1);
+      }
+      const segments = [...byNode.values()].sort((a, b) => (nodeOrder.get(a.node) || 0) - (nodeOrder.get(b.node) || 0));
+      candidates.push({ key, entry, segments, length: end - start });
+    };
+
     const collect = (stream: PdfStream, accepts: (refs: PdfRef[]) => boolean, droppedHyphen: PdfRef | null) => {
+      if (matcher) {
+        for (const match of matcher.findAllMatches(stream.text)) {
+          pushMatch(stream, match.start, match.end, match.key, accepts, droppedHyphen);
+        }
+        return;
+      }
+      if (!regex) return;
       regex.lastIndex = 0;
       let match: RegExpExecArray | null;
       while ((match = regex.exec(stream.text))) {
-        const refs = stream.map.slice(match.index, match.index + match[0].length).filter((ref): ref is PdfRef => ref !== null);
-        if (!refs.length || !accepts(refs)) {
-          if (!match[0].length) regex.lastIndex++;
-          continue;
-        }
-        const key = this.resolveMatchKey(match[0]);
-        const entry = this.index.get(key);
-        if (!entry) continue;
-        const byNode = new Map<Text, PdfSegment>();
-        for (const ref of refs) {
-          const current = byNode.get(ref.node);
-          if (current) { current.start = Math.min(current.start, ref.offset); current.end = Math.max(current.end, ref.offset + 1); }
-          else byNode.set(ref.node, { node: ref.node, start: ref.offset, end: ref.offset + 1 });
-        }
-        if (droppedHyphen && byNode.has(droppedHyphen.node)) {
-          const segment = byNode.get(droppedHyphen.node);
-          segment.end = Math.max(segment.end, droppedHyphen.offset + 1);
-        }
-        const segments = [...byNode.values()].sort((a, b) => (nodeOrder.get(a.node) || 0) - (nodeOrder.get(b.node) || 0));
-        candidates.push({ key, entry, segments, length: match[0].length });
+        pushMatch(stream, match.index, match.index + match[0].length, this.resolveMatchKey(match[0]), accepts, droppedHyphen);
         if (!match[0].length) regex.lastIndex++;
       }
     };
@@ -178,7 +189,8 @@ function createDocumentHighlights(): PropertyDescriptorMap {
       collect(streams[i], () => true, null);
     }
 
-    // 再连接真正相邻的上下行。只在同一栏、相邻行距内找下一行，避免双栏串接。
+    // 再连接真正相邻的上下行。利用最大词长裁剪拼接窗口，只扫行缝附近，不重复扫整行。
+    const seamWindow = matcher ? Math.max(8, matcher.maxLength + 4) : 0;
     for (let i = 0; i < runs.length; i++) {
       const current = runs[i];
       let nextIndex = -1, bestScore = Infinity;
@@ -198,10 +210,15 @@ function createDocumentHighlights(): PropertyDescriptorMap {
       const leftNodes = new Set(runs[i].parts.map((part) => part.node));
       const rightNodes = new Set(runs[nextIndex].parts.map((part) => part.node));
       const crossesLines = (refs: PdfRef[]) => refs.some((ref) => leftNodes.has(ref.node)) && refs.some((ref) => rightNodes.has(ref.node));
-      const combine = (leftText: string, leftMap: (PdfRef | null)[], separator: string): PdfStream => ({
-        text: leftText + separator + right.text,
-        map: leftMap.concat(separator ? [null] : [], right.map),
-      });
+      const combine = (leftText: string, leftMap: (PdfRef | null)[], separator: string): PdfStream => {
+        const lSliceStart = seamWindow && leftText.length > seamWindow ? leftText.length - seamWindow : 0;
+        const rSliceEnd = seamWindow && right.text.length > seamWindow ? seamWindow : right.text.length;
+        const lText = lSliceStart ? leftText.slice(lSliceStart) : leftText;
+        const lMap = lSliceStart ? leftMap.slice(lSliceStart) : leftMap;
+        const rText = rSliceEnd < right.text.length ? right.text.slice(0, rSliceEnd) : right.text;
+        const rMap = rSliceEnd < right.text.length ? right.map.slice(0, rSliceEnd) : right.map;
+        return { text: lText + separator + rText, map: lMap.concat(separator ? [null] : [], rMap) };
+      };
       const hyphen = /[-\u00ad\u2010\u2011]$/.test(left.text);
       if (hyphen) {
         const dropped = left.map[left.map.length - 1];
@@ -297,6 +314,7 @@ function createDocumentHighlights(): PropertyDescriptorMap {
       });
     }
     this._pdfObserver = new MutationObserverConstructor((muts: MutationRecord[]) => {
+      if (!document.querySelector(".textLayer") && !muts.some((mu) => mu.type === "childList" && mu.addedNodes.length)) return;
       let geometryChanged = false;
       for (const mu of muts) {
         const targetElement = mu.target.nodeType === 1 ? mu.target as Element : mu.target.parentElement;
@@ -389,7 +407,7 @@ function createDocumentHighlights(): PropertyDescriptorMap {
     const hlBB = hl.getBoundingClientRect();
     const scaleX = hlBB.width / (hl.offsetWidth || hlBB.width || 1);
     const scaleY = hlBB.height / (hl.offsetHeight || hlBB.height || 1);
-    const items: { anchor: HTMLElement; source: Range }[] = [];
+    const items: PdfTarget[] = [];
     for (const { key, entry, segments } of matches) {
       try {
         const color = this.colorForEntry(entry);
@@ -403,17 +421,21 @@ function createDocumentHighlights(): PropertyDescriptorMap {
           source.setEnd(segment.node, segment.end);
           for (const rect of Array.from(source.getClientRects()).filter((rect) => rect.width && rect.height)) {
             const band = pdfHighlightBand(rect.height, styleKind, source.toString());
+            const left = (rect.left - hlBB.left) / scaleX;
+            const top = (rect.top - hlBB.top) / scaleY;
+            const width = rect.width / scaleX;
+            const height = rect.height / scaleY;
             const anchor = hl.createDiv({ cls: "lexis-pdf-target" });
             anchor.dataset.lexisKey = key;
             anchor.setCssStyles({
               position: "absolute",
-              left: `${(rect.left - hlBB.left) / scaleX}px`,
-              top: `${(rect.top - hlBB.top) / scaleY}px`,
-              width: `${rect.width / scaleX}px`,
-              height: `${rect.height / scaleY}px`,
+              left: `${left}px`,
+              top: `${top}px`,
+              width: `${width}px`,
+              height: `${height}px`,
               pointerEvents: "none",
             });
-            items.push({ anchor, source });
+            items.push({ anchor, source, left, top, right: left + width, bottom: top + height });
             if (!entry.archived && this.highlightVisibleForEntry(entry)) {
               const d = anchor.createDiv({ cls: `lexis-pdf-hl is-${styleKind}` });
               d.setCssStyles({ position: 'absolute', left: '0', top: `${band.topOffset / scaleY}px`, width: '100%', height: `${band.height / scaleY}px` });
@@ -423,7 +445,7 @@ function createDocumentHighlights(): PropertyDescriptorMap {
         }
       } catch { /* PDF.js may replace page geometry between measurements. */ }
     }
-    setPdfTargets(layer, items);
+    setPdfTargets(layer, items, hl);
   }
   teardownPdfHighlight() {
     const document = this._pdfDocument;

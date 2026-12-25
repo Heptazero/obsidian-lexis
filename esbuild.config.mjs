@@ -13,6 +13,11 @@ await esbuild.build({
   target: "es2021", minify: true, outfile: "pkg/browser-extension/pill-position.js",
   banner: { js: "/* Generated from src/selection-pill-position.ts. Do not edit. */" },
 });
+await esbuild.build({
+  entryPoints: ["src/term-matcher.ts"], bundle: true, format: "iife", globalName: "LexisTermMatcher",
+  target: "es2021", minify: true, outfile: "pkg/browser-extension/term-matcher.js",
+  banner: { js: "/* Generated from src/term-matcher.ts. Do not edit. */" },
+});
 const context = await esbuild.context({
   banner: { js: "/* Generated from TypeScript source. Edit src/, not main.js. */" },
   entryPoints: ["src/main.ts"],

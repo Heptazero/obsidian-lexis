@@ -31,6 +31,9 @@ export class ReviewPlanEditor extends Modal {
     new Setting(root).setName(t("setup.deadline")).setDesc(t("setup.deadlineHint")).addText(input=>{
       input.inputEl.type="date";input.setValue(this.plan.deadline || "").onChange(value=>{this.plan.deadline=value || undefined;});
     });
+    new Setting(root).setName(t("setup.focusUntil")).setDesc(t("setup.focusUntilHint")).addText(input=>{
+      input.inputEl.type="date";input.setValue(this.plan.focusUntil || "").onChange(value=>{this.plan.focusUntil=value || undefined;});
+    });
     const directory=this.plugin.settings.dataFolder || DEFAULT_DATA_FOLDER;
     root.createDiv({cls:"lexis-dim",text:this.plugin.t("setup.storage",{path:`${directory}/reviews`})});
     new Setting(root).addButton(button => {
@@ -40,8 +43,8 @@ export class ReviewPlanEditor extends Modal {
         const index = this.plugin.settings.reviewPlans.findIndex(plan => plan.id === this.plan.id);
         const previous = this.plugin.settings.reviewPlans[index];
         const targets = { ...this.plugin.settings.reviewDailyTargets };
-        const {id,name,content,mode,batchSize,rounds,deadline,sortBy,sortDirection} = this.plan;
-        const saved: ReviewPlan = {id,name:name.trim() || this.plan.file || this.plan.folder || this.plan.tag || this.plan.linkSource || t("home.scopeAllDictionaries"),content,mode,batchSize,rounds,deadline,sortBy,sortDirection,...reviewRange(this.plan)};
+        const {id,name,content,mode,batchSize,rounds,deadline,focusUntil,sortBy,sortDirection} = this.plan;
+        const saved: ReviewPlan = {id,name:name.trim() || this.plan.file || this.plan.folder || this.plan.tag || this.plan.linkSource || t("home.scopeAllDictionaries"),content,mode,batchSize,rounds,deadline,focusUntil,sortBy,sortDirection,...reviewRange(this.plan)};
         const changed = planSelectionChanged(previous,saved);
         if (index < 0) this.plugin.settings.reviewPlans.push(saved); else this.plugin.settings.reviewPlans[index] = saved;
         if (changed) {

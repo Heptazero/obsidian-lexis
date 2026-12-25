@@ -1,3 +1,16 @@
+lexis-hl.lexis-web-hl {
+  display: inline !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  font: inherit !important;
+  color: inherit !important;
+  letter-spacing: inherit !important;
+  line-height: inherit !important;
+  text-transform: inherit !important;
+  vertical-align: baseline !important;
+  box-sizing: border-box !important;
+}
 .lexis-web-hl {
   cursor: text;
   text-decoration-line: underline;

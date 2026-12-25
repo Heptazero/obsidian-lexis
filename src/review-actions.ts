@@ -12,6 +12,7 @@ interface ActionsHost {
 interface ActionsView {
   skip(): void;
   suspend(): Promise<void>;
+  reviseCurrent?(): void;
   queue: ReviewItem[];
   pos: number;
   render(): void;
@@ -28,6 +29,7 @@ export function renderReviewActions(container: HTMLElement, host: ActionsHost, v
     const keys = reviewItemKeys(item);
     const position = view.pos;
     const menu = new Menu();
+    if (item.syntax && view.reviseCurrent) menu.addItem((entry) => entry.setTitle(host.t("review.revise")).setIcon("pencil").onClick(() => view.reviseCurrent?.()));
     menu.addItem((entry) => entry.setTitle(host.t("review.lowerPriority")).setIcon("arrow-down").onClick(async () => {
       more.disabled = true;
       try {

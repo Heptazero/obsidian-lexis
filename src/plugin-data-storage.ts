@@ -1,7 +1,7 @@
 import { Notice, Platform, type App, type PluginManifest } from "obsidian";
 import { EncounterStore, encounterSnapshotName } from "./encounter-store";
 import { dataFolder } from "./data-folder";
-import { LEARNING_FIELDS, learningData, record, retentionDays, settingsOnly } from "./learning-data";
+import { LEARNING_FIELDS, equal, learningData, record, retentionDays, settingsOnly } from "./learning-data";
 import { LearningStore } from "./learning-store";
 import type { LexisSettings } from "./types";
 
@@ -88,7 +88,12 @@ export class PluginDataStorage {
   }
 
   async flush(): Promise<void> { await this.queue; await this.store.flush(); }
-  async refresh(): Promise<void> { if (!this.relocating) await this.save(); }
+  async refresh(): Promise<boolean> {
+    if (this.relocating) return false;
+    const before = this.host.settings.noteCardStates;
+    await this.save();
+    return !equal(before, this.host.settings.noteCardStates);
+  }
   isDataPath(path: string): boolean { return this.store?.isDataPath(path) || false; }
   invalidate(path: string): void { this.store.invalidate(path); }
 

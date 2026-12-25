@@ -109,13 +109,13 @@ export abstract class LexisPluginDictionary extends LexisPluginBase {
     if (sent.length > 220) sent = sent.slice(0, 220) + "…";
     return sent;
   }
-  async findOccurrences(word: string): Promise<Occurrence[]> {
+  async findOccurrences(word: string, options?: { signal?: AbortSignal }): Promise<Occurrence[]> {
     const key = word.toLowerCase();
     if (this._occCache.has(key)) return this._occCache.get(key);
     const limit = this.settings.occurrenceLimit || 6;
     const scope = this.parseFolders(this.settings.occurrenceFolders);
-    const results = await this.occurrenceSearch.find(word, { limit, scope, includePdf: this.settings.includePdfOccurrences !== false });
-    this._occCache.set(key, results);
+    const results = await this.occurrenceSearch.find(word, { limit, scope, includePdf: this.settings.includePdfOccurrences !== false, signal: options?.signal });
+    if (!options?.signal?.aborted) this._occCache.set(key, results);
     return results;
   }
   findRelated(file: TFile): TFile[] {
@@ -127,6 +127,7 @@ export abstract class LexisPluginDictionary extends LexisPluginBase {
     return [...set].map((p) => this.app.vault.getAbstractFileByPath(p)).filter((file): file is TFile => file instanceof TFile);
   }
   async findTypedRelations(file: TFile): Promise<{ out: RelationBag; inc: RelationBag }> {
+    if (this.relationGraph) return this.relationGraph.findTypedRelations(file);
     const out: Record<string, Map<string, string>> = {}, inc: Record<string, Map<string, string>> = {};
     const put = (bag: Record<string, Map<string, string>>, type: string, tf: TFile | null) => { if (!tf || tf.path === file.path) return; (bag[type] = bag[type] || new Map<string, string>()).set(tf.path, tf.basename); };
     // 出链:本词笔记里每个 [[link]] 在哪个段下
@@ -139,20 +140,23 @@ export abstract class LexisPluginDictionary extends LexisPluginBase {
     } catch { /* A relation panel can render from the remaining links. */ }
     // 入链:其它词在哪个段下链了本词(实现双向)
     const resolved = this.app.metadataCache.resolvedLinks || {};
+    const incomingFiles: TFile[] = [];
     for (const src in resolved) {
       if (!this.inVocabFolder(src) || src === file.path || !resolved[src][file.path]) continue;
       const srcFile = this.app.vault.getAbstractFileByPath(src);
-      if (!(srcFile instanceof TFile)) continue;
+      if (srcFile instanceof TFile) incomingFiles.push(srcFile);
+    }
+    await Promise.all(incomingFiles.map(async (srcFile) => {
       try {
         const raw = await this.app.vault.cachedRead(srcFile);
         let matched = false;
         for (const { type, target } of parseSectionLinks(raw)) {
-          const tf = this.app.metadataCache.getFirstLinkpathDest(target, src);
+          const tf = this.app.metadataCache.getFirstLinkpathDest(target, srcFile.path);
           if (tf && tf.path === file.path) { put(inc, type, srcFile); matched = true; }
         }
         if (!matched) put(inc, "相关", srcFile);
       } catch { /* Skip unreadable related notes. */ }
-    }
+    }));
     const toArr = (bag: Record<string, Map<string, string>>): RelationBag => { const result: RelationBag = {}; for (const type in bag) result[type] = [...bag[type].entries()].map(([path, basename]) => ({ path, basename })); return result; };
     return { out: toArr(out), inc: toArr(inc) };
   }

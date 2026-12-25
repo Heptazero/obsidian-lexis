@@ -2357,3 +2357,17 @@ body:is(.is-phone, .is-tablet, .is-mobile) .workspace-leaf-content[data-type="le
 @media (prefers-reduced-motion: reduce) {
     .lexis-progress-segment { transition: none; }
 }
+.lexis-rv-peek {
+  margin-block: var(--size-4-3);
+  text-align: start;
+}
+.lexis-rv-peek-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  margin-block: var(--size-4-2);
+}
+.lexis-rv-peek-controls[hidden] { display: none; }
+.lexis-rv-peek-controls [aria-pressed="true"] { color: var(--text-accent); }
+.lexis-rv-peek-content { min-width: 0; overflow-wrap: anywhere; }

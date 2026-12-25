@@ -134,6 +134,8 @@ globalThis.LexisWebI18n = (() => {
   return { t, setLanguage, translate, language: () => language };
 })();
 const webT = LexisWebI18n.t;
-function requestWebCard(type, key) {
-  return chrome.runtime.sendMessage({ type, key, language: LexisWebI18n.language() });
+function requestWebCard(type, key, priority) {
+  const message = { type, key, language: LexisWebI18n.language() };
+  if (priority) message.priority = priority;
+  return chrome.runtime.sendMessage(message);
 }

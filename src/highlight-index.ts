@@ -1,13 +1,15 @@
 "use strict";
 
-import type { App, Notice as ObsidianNotice, TFile } from "obsidian";
+import type { App, CachedMetadata, Notice as ObsidianNotice, TFile } from "obsidian";
 import type { OccurrenceSearch } from "./occurrence-search";
 import type { InlineCategoryOccurrence, InlineColorTokenUsage, LexisEntry, LexisSettings, LexisStats } from "./types";
 import { DEFAULT_INLINE_ENTRY_DELIMITER, parseInlineEntries } from "./inline-entry-parser";
 import { inlineClassificationHeading, inlineClassificationPath } from "./inline-category";
 import { collectInlineColorTokenUsages } from "./entry-colors";
-import { dictionarySources, dictionarySourceScore, type resolveDictionaries } from "./dictionary-sources";
+import { dictionarySources, dictionarySourceScore, sourcePath, type resolveDictionaries } from "./dictionary-sources";
 import { createEntryIndex } from "./entry-index";
+import { noteSchedule, renameNoteSchedule } from "./note-review-storage";
+import { createTermMatcher, type TermMatcher } from "./term-matcher";
 
 type TranslationVars = Record<string, string | number | boolean>;
 
@@ -16,6 +18,58 @@ interface HighlightIndexDependencies {
   boundedSource: (value: string) => string;
   compactMixedScriptSpacing: (value: string) => string;
   todayStr: () => string;
+}
+
+function normalizeLinkTargetKey(link: string): string {
+  return String(link || "").split("#")[0].split("|")[0].trim().replace(/\.md$/i, "").toLowerCase();
+}
+
+function tagsFromMetadata(cache: CachedMetadata | null | undefined): Set<string> {
+  const tags = new Set<string>();
+  const frontmatter = cache?.frontmatter as Record<string, unknown> | undefined;
+  if (frontmatter) {
+    const raw = frontmatter.tags ?? frontmatter.tag ?? [];
+    const values: unknown[] = typeof raw === "string" ? raw.split(/[,，;；\s]+/) : Array.isArray(raw) ? raw : [raw];
+    for (const value of values) {
+      const tag = typeof value === "string" || typeof value === "number" ? String(value).trim().replace(/^#/, "") : "";
+      if (tag && tag.toLowerCase() !== "null") tags.add(tag.toLowerCase());
+    }
+  }
+  if (cache?.tags) {
+    for (const item of cache.tags) {
+      const tag = (item.tag || "").replace(/^#/, "");
+      if (tag) tags.add(tag.toLowerCase());
+    }
+  }
+  return tags;
+}
+
+function aliasesFromMetadata(cache: CachedMetadata | null | undefined, aliasSources: string | undefined): string[] {
+  const frontmatter = cache?.frontmatter as Record<string, unknown> | undefined;
+  if (!frontmatter) return [];
+  const extra = (aliasSources || "").split(/[,，\s]+/).map((value) => value.trim()).filter(Boolean);
+  const sources = [...new Set(["aliases", "alias", ...extra])];
+  const seen = new Set<string>();
+  const results: string[] = [];
+  for (const source of sources) {
+    const raw = frontmatter[source];
+    if (raw == null || raw === "") continue;
+    const values: unknown[] = typeof raw === "string" ? raw.split(/[,，;；]/) : Array.isArray(raw) ? raw : [raw];
+    for (const value of values) {
+      const alias = typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
+      if (!alias || alias.toLowerCase() === "null" || seen.has(alias)) continue;
+      seen.add(alias);
+      results.push(alias);
+    }
+  }
+  return results;
+}
+
+function isInlineMetadata(cache: CachedMetadata | null | undefined, tags?: Set<string>): boolean {
+  const frontmatter = (cache?.frontmatter || {}) as Record<string, unknown>;
+  const marker = frontmatter["lexis-inline"];
+  if (marker === true || marker === 1 || (typeof marker === "string" && /^(true|yes|1)$/i.test(marker))) return true;
+  return (tags || tagsFromMetadata(cache)).has("lexis-inline");
 }
 
 function createHighlightIndex({ Notice, boundedSource, compactMixedScriptSpacing, todayStr }: HighlightIndexDependencies): PropertyDescriptorMap {
@@ -34,6 +88,10 @@ function createHighlightIndex({ Notice, boundedSource, compactMixedScriptSpacing
     declare _indexBuildId: number;
     declare _rebuildTimer: number;
     declare _pattern: string | null;
+    declare _matcher: TermMatcher | null;
+    declare _hubPaths: Set<string> | null;
+    declare _unresolvedLinkTargets: Set<string> | null;
+    declare _vocabSignatures: Map<string, string> | null;
     declare _dictionaryScopes: unknown;
     declare _indexKeysByCompact: Map<string, string>;
     declare _matchKeysByCompact: Map<string, string>;
@@ -41,6 +99,8 @@ function createHighlightIndex({ Notice, boundedSource, compactMixedScriptSpacing
     declare reviewDashboard: { refresh(): void };
     declare marginNoteExport: { schedule(): void };
     declare bridge: { running: boolean } | null;
+    declare bridgeCardCache?: { invalidate(path?: string): void };
+    declare relationGraph?: { invalidate(path?: string): void };
     declare occurrenceSearch: OccurrenceSearch;
     declare saveSettings: () => Promise<void>;
     declare dictionaryScopes: () => ReturnType<typeof resolveDictionaries>;
@@ -55,13 +115,39 @@ function createHighlightIndex({ Notice, boundedSource, compactMixedScriptSpacing
     inVocabFolder(path: string): boolean { return this.vocabPaths ? this.vocabPaths.has(path) : false; }
     selfKeysFor(path: string): Set<string> | null { return (this._selfKeysByPath && this._selfKeysByPath.get(path)) || null; }
 
+    vocabFingerprint(file: TFile, cache: CachedMetadata | null | undefined, tags: Set<string>): string {
+      const frontmatter = (cache?.frontmatter || {}) as Record<string, unknown>;
+      const aliases = this.settings.includeAliases ? aliasesFromMetadata(cache, this.settings.aliasSources) : [];
+      const schedule = noteSchedule(this.settings, file.path, frontmatter);
+      return JSON.stringify([
+        file.basename,
+        aliases,
+        [...tags].sort(),
+        frontmatter["lexis-status"] ?? "",
+        !!frontmatter["lexis-pinned"],
+        typeof frontmatter["lexis-color"] === "string" ? frontmatter["lexis-color"].trim() : "",
+        schedule.s ?? null,
+        schedule.due ?? null,
+      ]);
+    }
+
     maybeRebuild(file: TFile | null, oldPath?: string) {
       const path = file?.path || "";
       this._occCache.clear();
+      if (file?.extension === "md") this.occurrenceSearch?.invalidateFile?.(file.path);
+      if (oldPath && /\.md$/i.test(oldPath)) this.occurrenceSearch?.invalidateFile?.(oldPath);
       if (file?.extension === "pdf") this.occurrenceSearch?.invalidatePdf(file.path);
       if (oldPath && /\.pdf$/i.test(oldPath)) this.occurrenceSearch?.invalidatePdf(oldPath);
+      if (path) {
+        this.bridgeCardCache?.invalidate(path);
+        this.relationGraph?.invalidate(path);
+      }
+      if (oldPath) {
+        this.bridgeCardCache?.invalidate(oldPath);
+        this.relationGraph?.invalidate(oldPath);
+      }
       if (oldPath && path) {
-        let reviewChanged = false;
+        let reviewChanged = renameNoteSchedule(this.settings, oldPath, path);
         if (this.settings.reviewHistory?.[oldPath]) {
           this.settings.reviewHistory[path] = this.settings.reviewHistory[oldPath];
           delete this.settings.reviewHistory[oldPath];
@@ -82,13 +168,82 @@ function createHighlightIndex({ Notice, boundedSource, compactMixedScriptSpacing
         }
         if (reviewChanged) void this.saveSettings();
       }
+      if (!file || file.extension !== "md") {
+        if (oldPath && (this.inFolderScope(oldPath) || this.vocabPaths.has(oldPath) || this.inlineSourcePaths?.has(oldPath))) {
+          this.scheduleRebuild();
+        }
+        return;
+      }
+
       const sources = (this.settings.dicts || []).flatMap(dictionarySources);
-      const tags = file?.extension === "md" && sources.some(source => source.kind === "tag") ? this.getTags(file) : undefined;
-      // Keep the current snapshot until the coalesced rebuild. Resolving all scopes here
-      // multiplies full-vault work by the number of startup metadata events.
-      // Any Markdown change can resolve a formerly missing/aliased Hub link.
-      const matchesSource = file?.extension === "md" && sources.some(source => source.kind === "links" || dictionarySourceScore(source, path, tags) > 0);
-      if (matchesSource || this.vocabPaths.has(path) || this.isInlineSourceFile(file) || this.inlineSourcePaths?.has(path) || (oldPath && (this.inFolderScope(oldPath) || this.vocabPaths.has(oldPath) || this.inlineSourcePaths?.has(oldPath)))) this.scheduleRebuild();
+      const hasLinksSource = sources.some((source) => source.kind === "links");
+      const hasTagSource = sources.some((source) => source.kind === "tag");
+      const isHub = hasLinksSource && (!this._hubPaths || this._hubPaths.has(path.normalize("NFC")));
+      const wasVocab = this.vocabPaths.has(path);
+      const wasInline = !!this.inlineSourcePaths?.has(path);
+      const stillExists = this.app.vault.getFileByPath ? this.app.vault.getFileByPath(path) === file : true;
+
+      // Single metadata lookup per event to avoid multiplying startup/cache reads.
+      let cacheLoaded = false;
+      let cache: CachedMetadata | null | undefined;
+      let tags: Set<string> | undefined;
+      const readCache = () => {
+        if (!cacheLoaded) {
+          cacheLoaded = true;
+          cache = this.app.metadataCache.getFileCache(file);
+        }
+        return cache;
+      };
+      const readTags = () => {
+        if (!tags) tags = tagsFromMetadata(readCache());
+        return tags;
+      };
+
+      // Body-only edits to an existing atomic vocab note do not change the term matcher.
+      if (!oldPath && stillExists && wasVocab && !wasInline && !isHub && this._vocabSignatures?.has(path)) {
+        const currentCache = readCache();
+        const currentTags = readTags();
+        const becameInline = !!(this.settings.inlineEntriesEnabled && isInlineMetadata(currentCache, currentTags));
+        if (!becameInline && this._vocabSignatures.get(path) === this.vocabFingerprint(file, currentCache, currentTags)) {
+          return;
+        }
+        this.scheduleRebuild();
+        return;
+      }
+
+      if (isHub || wasVocab || wasInline || (oldPath && (this.inFolderScope(oldPath) || this.vocabPaths.has(oldPath) || this.inlineSourcePaths?.has(oldPath)))) {
+        this.scheduleRebuild();
+        return;
+      }
+
+      const directFolderOrFile = sources.some((source) => (source.kind === "folder" || source.kind === "file") && dictionarySourceScore(source, path) > 0);
+      if (directFolderOrFile) {
+        this.scheduleRebuild();
+        return;
+      }
+
+      if (hasTagSource && sources.some((source) => source.kind === "tag" && dictionarySourceScore(source, path, readTags()) > 0)) {
+        this.scheduleRebuild();
+        return;
+      }
+
+      if (hasLinksSource && this._unresolvedLinkTargets?.size) {
+        const baseKey = file.basename.toLowerCase();
+        const pathKey = path.replace(/\.md$/i, "").toLowerCase();
+        if (this._unresolvedLinkTargets.has(baseKey) || this._unresolvedLinkTargets.has(pathKey)) {
+          this.scheduleRebuild();
+          return;
+        }
+        if (this.settings.includeAliases && aliasesFromMetadata(readCache(), this.settings.aliasSources)
+          .some((alias) => this._unresolvedLinkTargets?.has(alias.toLowerCase()))) {
+          this.scheduleRebuild();
+          return;
+        }
+      }
+
+      if (this.settings.inlineEntriesEnabled && isInlineMetadata(readCache())) {
+        this.scheduleRebuild();
+      }
     }
 
     scheduleRebuild() {
@@ -101,10 +256,7 @@ function createHighlightIndex({ Notice, boundedSource, compactMixedScriptSpacing
 
     isInlineSourceFile(file: TFile | null | undefined): boolean {
       if (!this.settings.inlineEntriesEnabled || !file?.path) return false;
-      const frontmatter = (this.app.metadataCache.getFileCache(file)?.frontmatter || {}) as Record<string, unknown>;
-      const marker = frontmatter["lexis-inline"];
-      if (marker === true || marker === 1 || (typeof marker === "string" && /^(true|yes|1)$/i.test(marker))) return true;
-      return this.getTags(file).has("lexis-inline");
+      return isInlineMetadata(this.app.metadataCache.getFileCache(file));
     }
 
     parseInlineEntries(content: string, file: TFile): LexisEntry[] {
@@ -115,43 +267,11 @@ function createHighlightIndex({ Notice, boundedSource, compactMixedScriptSpacing
     }
 
     extractAliases(file: TFile): string[] {
-      const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter as Record<string, unknown> | undefined;
-      if (!frontmatter) return [];
-      const extra = (this.settings.aliasSources || "").split(/[,，\s]+/).map((value) => value.trim()).filter(Boolean);
-      const sources = [...new Set(["aliases", "alias", ...extra])];
-      const seen = new Set<string>();
-      const results: string[] = [];
-      for (const source of sources) {
-        const raw = frontmatter[source];
-        if (raw == null || raw === "") continue;
-        const values: unknown[] = typeof raw === "string" ? raw.split(/[,，;；]/) : Array.isArray(raw) ? raw : [raw];
-        for (const value of values) {
-          const alias = typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
-          if (!alias || alias.toLowerCase() === "null" || seen.has(alias)) continue;
-          seen.add(alias);
-          results.push(alias);
-        }
-      }
-      return results;
+      return aliasesFromMetadata(this.app.metadataCache.getFileCache(file), this.settings.aliasSources);
     }
 
     getTags(file: TFile): Set<string> {
-      const cache = this.app.metadataCache.getFileCache(file);
-      const tags = new Set<string>();
-      const frontmatter = cache?.frontmatter as Record<string, unknown> | undefined;
-      if (frontmatter) {
-        const raw = frontmatter.tags ?? frontmatter.tag ?? [];
-        const values: unknown[] = typeof raw === "string" ? raw.split(/[,，;；\s]+/) : Array.isArray(raw) ? raw : [raw];
-        for (const value of values) {
-          const tag = typeof value === "string" || typeof value === "number" ? String(value).trim().replace(/^#/, "") : "";
-          if (tag && tag.toLowerCase() !== "null") tags.add(tag.toLowerCase());
-        }
-      }
-      if (cache?.tags) for (const item of cache.tags) {
-        const tag = (item.tag || "").replace(/^#/, "");
-        if (tag) tags.add(tag.toLowerCase());
-      }
-      return tags;
+      return tagsFromMetadata(this.app.metadataCache.getFileCache(file));
     }
 
     async rebuildIndex(notify: boolean): Promise<LexisStats> {
@@ -159,16 +279,39 @@ function createHighlightIndex({ Notice, boundedSource, compactMixedScriptSpacing
       const buildId = (this._indexBuildId || 0) + 1;
       this._indexBuildId = buildId;
       const selfKeysByPath = new Map<string, Set<string>>();
+      const vocabSignatures = new Map<string, string>();
+      const hubPaths = new Set<string>();
+      const unresolvedLinkTargets = new Set<string>();
       const today = todayStr();
       let words = 0, aliases = 0, inlineEntries = 0, due = 0;
       const categoryOccurrences = new Map<string, InlineCategoryOccurrence>();
       const scopes = this.dictionaryScopes();
       const { index, add } = createEntryIndex(this.settings.dicts || [], scopes);
+
+      for (const dict of this.settings.dicts || []) {
+        for (const source of dictionarySources(dict)) {
+          if (source.kind !== "links") continue;
+          const hubPath = sourcePath(source.value);
+          hubPaths.add(hubPath);
+          const hubFile = this.app.vault.getFileByPath?.(hubPath);
+          if (!hubFile) continue;
+          const links = this.app.metadataCache.getFileCache(hubFile)?.links || [];
+          for (const link of links) {
+            const resolved = this.app.metadataCache.getFirstLinkpathDest(link.link, hubFile.path);
+            if (!resolved) {
+              const targetKey = normalizeLinkTargetKey(link.link);
+              if (targetKey) unresolvedLinkTargets.add(targetKey);
+            }
+          }
+        }
+      }
+
       const files = scopes.files.filter((file) => scopes.byFile.has(file.path));
       const vocabPaths = new Set(files.map((file) => file.path));
       for (const file of files) {
-        const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter || {};
-        const tags = this.getTags(file);
+        const cache = this.app.metadataCache.getFileCache(file);
+        const frontmatter = cache?.frontmatter || {};
+        const tags = tagsFromMetadata(cache);
         const display = file.basename;
         const key = display.toLowerCase();
         const own = new Set([key]);
@@ -176,16 +319,19 @@ function createHighlightIndex({ Notice, boundedSource, compactMixedScriptSpacing
         const retired = frontmatter["lexis-status"] === "retired";
         const pinned = !!frontmatter["lexis-pinned"];
         const colorToken = typeof frontmatter["lexis-color"] === "string" ? frontmatter["lexis-color"].trim() : "";
-        const stability = Number(frontmatter["lexis-s"]);
-        const cardS = frontmatter["lexis-s"] == null || isNaN(stability) ? null : stability;
+        const schedule = noteSchedule(this.settings, file.path, frontmatter);
+        const cardS = schedule.s ?? null;
         add({ display, file, isAlias: false, tags, archived, retired, pinned, cardS, colorToken });
-        if (this.settings.includeAliases) for (const alias of this.extractAliases(file)) {
-          const aliasKey = alias.toLowerCase();
-          own.add(aliasKey);
-          add({ display: alias, file, isAlias: true, tags, archived, retired, pinned, cardS, colorToken });
+        if (this.settings.includeAliases) {
+          for (const alias of aliasesFromMetadata(cache, this.settings.aliasSources)) {
+            const aliasKey = alias.toLowerCase();
+            own.add(aliasKey);
+            add({ display: alias, file, isAlias: true, tags, archived, retired, pinned, cardS, colorToken });
+          }
         }
         selfKeysByPath.set(file.path, own);
-        if (!archived && !retired && (frontmatter["lexis-s"] == null || !frontmatter["lexis-due"] || String(frontmatter["lexis-due"]).slice(0, 10) <= today)) due++;
+        vocabSignatures.set(file.path, this.vocabFingerprint(file, cache, tags));
+        if (!archived && !retired && (schedule.s == null || !schedule.due || schedule.due.slice(0, 10) <= today)) due++;
       }
       const inlineFiles = scopes.files.filter((file) => this.isInlineSourceFile(file));
       const inlineSourcePaths = new Set(inlineFiles.map((file) => file.path));
@@ -210,16 +356,21 @@ function createHighlightIndex({ Notice, boundedSource, compactMixedScriptSpacing
             categoryOccurrences.set(id, node);
           }
           add(entry);
-          if (this.settings.includeAliases) for (const alias of entry.aliases || []) {
-            const aliasKey = alias.toLowerCase();
-            own.add(aliasKey);
-            add({ ...entry, display: alias, canonical: entry.display, isAlias: true });
+          if (this.settings.includeAliases) {
+            for (const alias of entry.aliases || []) {
+              const aliasKey = alias.toLowerCase();
+              own.add(aliasKey);
+              add({ ...entry, display: alias, canonical: entry.display, isAlias: true });
+            }
           }
         }
         if (entries.length) selfKeysByPath.set(entries[0].file.path, own);
       }
       this.vocabPaths = vocabPaths;
       this.inlineSourcePaths = inlineSourcePaths;
+      this._hubPaths = hubPaths;
+      this._unresolvedLinkTargets = unresolvedLinkTargets;
+      this._vocabSignatures = vocabSignatures;
       const legacyRank = new Map((this.settings.inlineCategoryOrder || []).map((name, rank) => [name, rank]));
       this.inlineCategoryOccurrences = [...categoryOccurrences.values()].sort((left, right) => {
         const leftRank = legacyRank.get(left.name) ?? Number.MAX_SAFE_INTEGER;
@@ -246,6 +397,7 @@ function createHighlightIndex({ Notice, boundedSource, compactMixedScriptSpacing
       }
       this.stats = { words, aliases, inlineEntries, due };
       this._occCache.clear();
+      this.bridgeCardCache?.invalidate();
       this.buildMatcher();
       this.updateStatusBar();
       this.reviewDashboard?.refresh();
@@ -265,10 +417,12 @@ function createHighlightIndex({ Notice, boundedSource, compactMixedScriptSpacing
     buildMatcher() {
       let keys = [...this.index.keys()].filter((key) => key.length >= 2 || [...key].some((character) => (character.codePointAt(0) || 0) > 127));
       const excluded = this.excludeTagSet();
-      if (excluded.size) keys = keys.filter((key) => {
-        const entry = this.index.get(key);
-        return !(entry?.tags && [...entry.tags].some((tag) => excluded.has(tag)));
-      });
+      if (excluded.size) {
+        keys = keys.filter((key) => {
+          const entry = this.index.get(key);
+          return !(entry?.tags && [...entry.tags].some((tag) => excluded.has(tag)));
+        });
+      }
       keys = keys.filter((key) => !this.index.get(key)?.retired);
       keys.sort((left, right) => right.length - left.length);
       this._indexKeysByCompact = new Map();
@@ -283,6 +437,7 @@ function createHighlightIndex({ Notice, boundedSource, compactMixedScriptSpacing
         const compact = compactMixedScriptSpacing(key);
         if (!this._matchKeysByCompact.has(compact)) this._matchKeysByCompact.set(compact, key);
       }
+      this._matcher = keys.length ? createTermMatcher(keys) : null;
       this._pattern = keys.length ? keys.map(boundedSource).join("|") : null;
     }
 

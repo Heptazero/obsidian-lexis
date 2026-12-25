@@ -86,6 +86,7 @@ export const DEFAULT_SETTINGS: DefaultLexisSettings = {
   reviewCatalogInitialized: false,
   reviewPriorities: {},
   syntaxCardStates: {},
+  noteCardStates: {},
   suspendedReviewItems: {},
   showReviewMetadata: false,
   flashcardInlineTemplate: "{{question}}::{{answer}}",

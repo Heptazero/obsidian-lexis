@@ -20,6 +20,7 @@ export interface ParsedSyntaxCard {
   clozeAnswer?: string;
   clozeIndex?: number;
   line: number;
+  endLine: number;
   headingPath?: string[];
 }
 
@@ -238,6 +239,7 @@ const addCard = (
   line: number,
   groupSource = "",
   combinedFront?: string,
+  endLine = line + 1,
 ): void => {
   const base = [kind, front.trim(), back.trim()].join("\u001f");
   const occurrence = counts.get(base) || 0;
@@ -250,7 +252,7 @@ const addCard = (
     front: front.trim(),
     back: back.trim(),
     combinedFront: combinedFront?.trim(),
-    line,
+    line, endLine,
   });
 };
 
@@ -284,7 +286,7 @@ export function parseSyntaxCards(markdown: string, filePath: string, templates: 
       const answer = rawLines.slice(answerStart, answerEnd).join("\n").trim();
       if (!hasQuestion(question) || !answer) continue;
       for (let used = questionStart; used < answerEnd; used++) consumed.add(used);
-      addCard(cards, counts, filePath, "block", question, answer, questionStart, `${question}\n${answer}`);
+      addCard(cards, counts, filePath, "block", question, answer, questionStart, `${question}\n${answer}`, undefined, answerEnd);
       index = Math.max(index, answerEnd - 1);
     }
   }

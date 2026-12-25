@@ -31,6 +31,7 @@ export class ReviewBatch {
   readonly remaining: ReviewItem[];
   readonly counts: Record<string, number>;
   readonly grades: Record<string, number> = {};
+  private readonly deferred = new Set<string>();
   round = 1;
   readonly rounds: number;
   constructor(pool: ReviewItem[], options: ReviewOptions, counts: Record<string, number> = {}) {
@@ -45,9 +46,10 @@ export class ReviewBatch {
     if (Number.isFinite(minimum)) this.round = Math.min(this.rounds, minimum + 1);
   }
   queue(suspended: Record<string, boolean> = {}): ReviewItem[] {
-    const allowed = new Set(this.items.flatMap(reviewItemKeys).filter(key => (this.counts[key] || 0) < this.rounds && !suspended[key.startsWith("syntax:") ? key : `note:${key}`]));
+    const allowed = new Set(this.items.flatMap(reviewItemKeys).filter(key => !this.deferred.has(key) && (this.counts[key] || 0) < this.rounds && !suspended[key.startsWith("syntax:") ? key : `note:${key}`]));
     return this.items.map(item => restrictReviewItem(item, allowed)).filter((item): item is ReviewItem => !!item);
   }
+  deferWithoutGrading(item: ReviewItem): void { for (const key of reviewItemKeys(item)) this.deferred.add(key); }
   nextRound(suspended: Record<string, boolean> = {}): ReviewItem[] {
     const next = this.queue(suspended);
     if (next.length) { this.round++; for (const key of Object.keys(this.grades)) delete this.grades[key]; }
@@ -88,7 +90,7 @@ export function restorePracticeStore(store: Record<string,ReviewPracticeProgress
   store[id]={date:snapshot.stored.date,counts};
 }
 
-export function renamePracticeKey(settings: LexisSettings, before: string, after: string): boolean {
+export function renamePracticeKey(settings: Pick<LexisSettings, "reviewPracticeProgress" | "reviewDailyTargets">, before: string, after: string): boolean {
   if (before === after) return false;
   let changed = false;
   for (const progress of Object.values(settings.reviewPracticeProgress || {})) if (progress.counts[before] != null) {

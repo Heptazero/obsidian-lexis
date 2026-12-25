@@ -4,7 +4,7 @@ import { addDays, localDate } from "./review-log-data";
 export const LEARNING_FIELDS = [
   "reviewPlans", "reviewPracticeProgress", "reviewDailyTargets", "reviewGoalHistory", "reviewLog",
   "reviewHistory", "reviewEvents", "reviewAddedAt", "reviewCardMeta", "reviewCatalogInitialized",
-  "reviewPriorities", "syntaxCardStates", "suspendedReviewItems",
+  "reviewPriorities", "syntaxCardStates", "noteCardStates", "suspendedReviewItems",
 ] as const;
 export type LearningField = typeof LEARNING_FIELDS[number];
 export type LearningData = Pick<LexisSettings, LearningField>;
@@ -63,6 +63,9 @@ export function flattenLearning(data: LearningData): DataEntries {
         for (const event of history) (byDate[event.date] ??= []).push(event);
         for (const [date, events] of Object.entries(byDate)) entries[JSON.stringify([field, JSON.stringify([card, date])])] = events;
       }
+    } else if (field === "noteCardStates") {
+      // Keep the v1 wire field so older readers can merge reserved note keys instead of rejecting a whole snapshot.
+      for (const [path, schedule] of Object.entries(data.noteCardStates || {})) entries[JSON.stringify(["syntaxCardStates", `note:${path}`])] = schedule;
     } else if (field === "reviewCatalogInitialized") entries[JSON.stringify([field, "$value"])] = value;
     else if (record(value)) for (const [key, item] of Object.entries(value)) entries[JSON.stringify([field, key])] = item;
   }
@@ -135,6 +138,8 @@ export function inflateLearning(entries: DataEntries): LearningData {
       (data.reviewHistory[card] ??= []).push(...value as LearningData["reviewHistory"][string]);
     }
     else if (field === "reviewCatalogInitialized") data.reviewCatalogInitialized = value === true;
+    else if (field === "syntaxCardStates" && id.startsWith("note:"))
+      Object.defineProperty(data.noteCardStates, id.slice(5), { value, enumerable: true, configurable: true, writable: true });
     else Object.defineProperty(data[field], id, { value, enumerable: true, configurable: true, writable: true });
   }
   data.reviewEvents.sort((a, b) => a.timestamp.localeCompare(b.timestamp) || a.id.localeCompare(b.id));

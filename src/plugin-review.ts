@@ -15,6 +15,7 @@ import { LexisReviewView } from "./plugin-views";
 import type { HomeOpenLocation, Lifecycle, ReviewCard, Schedule } from "./plugin-base";
 import { ReviewStartModal } from "./review-start-modal";
 import { currentWebSource } from "./manual-term-data";
+import { noteSchedule, noteScheduleForFile, saveNoteSchedule } from "./note-review-storage";
 
 export class LexisPluginReview extends LexisPluginDictionary {
   // ---------- 生命周期(归档/常驻/淘汰) ----------
@@ -148,31 +149,23 @@ export class LexisPluginReview extends LexisPluginDictionary {
     this._encSaveTimer = 0;
   }
   // 悬停 = 一次失败的提取(没想起来才要查)。这个词的到期日如果还很远,说明"排期偏晚了",拉近一点提醒尽快复习——
-  // 只挪 lexis-due,绝不碰 stability/difficulty,也不伪造一次复习评分(FSRS 内部状态只能由真实复习事件驱动)。
+  // 只调整侧车数据的到期日，不碰稳定性、难度或评分记录。
   async hoverFeedback(file: TFile): Promise<void> {
     if (!this.settings.hoverFeedback || !(file instanceof TFile)) return;
     if (this.readLifecycle(file).archived) return; // 已归档:悬停只记账,不回流
-    const fm = (this.app.metadataCache.getFileCache(file)?.frontmatter || {}) as Record<string, unknown>;
-    if (fm["lexis-s"] == null || !fm["lexis-due"]) return; // 还没背过/没有到期日可提前
+    const card = noteScheduleForFile(this, file);
+    if (card.s == null || !card.due) return;
     const today = todayStr();
-    const rawDue = fm["lexis-due"];
-    if (typeof rawDue !== "string" && typeof rawDue !== "number") return;
-    const due = String(rawDue).slice(0, 10);
+    const due = card.due.slice(0, 10);
     const threshold = addDaysStr(today, this.settings.hoverFeedbackDays ?? 3);
     if (due <= threshold) return; // 本来就不算远,不用管
-    await this.app.fileManager.processFrontMatter(file, (fm2: Record<string, unknown>) => { fm2["lexis-due"] = today; });
+    await saveNoteSchedule(this, file.path, { ...card, due: today });
   }
 
   // ---------- FSRS 调度 ----------
   readCard(file: TFile): ReviewCard {
-    const fm = (this.app.metadataCache.getFileCache(file)?.frontmatter || {}) as Record<string, unknown>;
     return {
-      s: typeof fm["lexis-s"] === "number" ? fm["lexis-s"] : null,
-      d: typeof fm["lexis-d"] === "number" ? fm["lexis-d"] : null,
-      due: typeof fm["lexis-due"] === "string" ? fm["lexis-due"] : null,
-      last: typeof fm["lexis-last"] === "string" ? fm["lexis-last"] : null,
-      reps: typeof fm["lexis-reps"] === "number" ? fm["lexis-reps"] : null,
-      lapses: typeof fm["lexis-lapses"] === "number" ? fm["lexis-lapses"] : null,
+      ...noteScheduleForFile(this, file),
       history: Array.isArray(this.settings.reviewHistory?.[file.path]) ? this.settings.reviewHistory[file.path] : [],
     };
   }
@@ -211,8 +204,9 @@ export class LexisPluginReview extends LexisPluginDictionary {
       total++;
       const fm = this.app.metadataCache.getFileCache(f)?.frontmatter || {};
       if (fm["lexis-status"] === "archived" || fm["lexis-status"] === "retired") continue; // 已归档/已淘汰:计入总数,但不计入待复习/新词(复习队列已暂停)
-      if (fm["lexis-s"] == null) { fresh++; due++; }
-      else if (!fm["lexis-due"] || String(fm["lexis-due"]).slice(0, 10) <= today) due++;
+      const schedule = noteSchedule(this.settings, f.path, fm);
+      if (schedule.s == null) { fresh++; due++; }
+      else if (!schedule.due || schedule.due.slice(0, 10) <= today) due++;
     }
     return { total, due, fresh };
   }

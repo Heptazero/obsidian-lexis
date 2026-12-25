@@ -17,7 +17,9 @@ Lexis-data/
 
 `<device-id>` is generated once and kept in Obsidian's device-local storage. Each device writes its own snapshots. Each record carries a logical modification timestamp; synced snapshots are merged per record, not by replacing the entire collection. Deletions carry a tombstone so an unchanged stale device cannot restore a removed record. Concurrent edits of the same current-state record use a deterministic last-modification winner; this is not FSRS replay or a guarantee against filesystem failures.
 
-`.obsidian/plugins/lexis/data.json` contains preferences and the visible directory pointer only. It contains no review events, histories, card states, plans, targets, discovery metadata, priorities or suspension records. Existing `lexis-*` review properties in Markdown notes stay in those notes; this change does not relocate or rewrite note frontmatter.
+`.obsidian/plugins/lexis/data.json` contains preferences and the visible directory pointer only. It contains no review events, histories, card states, plans, targets, discovery metadata, priorities or suspension records. Both inline-card and whole-note schedules are written to the learning directory. Old `lexis-s`, `lexis-d`, `lexis-due`, `lexis-last`, `lexis-reps`, and `lexis-lapses` properties remain readable until a note has a separate schedule. They are not updated or removed automatically. Other note properties, including archive and pin state, are unchanged.
+
+After updating Lexis on all devices and letting the vault finish syncing, run **Copy legacy note schedules to learning data** once on one device if you want to copy every remaining schedule immediately. The command uses existing note metadata, skips notes already migrated or explicitly reset, and never edits Markdown. Older Lexis versions can read the shared snapshot format but do not use the separate whole-note schedules; avoid grading the same notes on mixed versions.
 
 ## Retention
 

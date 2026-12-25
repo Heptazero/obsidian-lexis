@@ -40,6 +40,20 @@ test("configuration never contains learning records or the old path key",()=>{
   assert.equal("encounterFolder" in config,false);assert.equal(config.dataFolder,"Data");assert.equal(config.language,"zh");
 });
 
+test("note schedules and reset records sync per device without leaking into settings or colliding with syntax IDs", async () => {
+  const io=memoryAdapter(), a=store(io), b=store(io,"b");
+  const av=await a.initialize(seed(),90), bv=await b.initialize(seed(),90,true);
+  av.noteCardStates["a.md"]={s:9,d:4,due:"2026-12-03"};
+  await a.save(av,90);
+  bv.noteCardStates["b.md"]={};
+  const merged=await b.save(bv,90);
+  assert.equal(merged.noteCardStates["a.md"].s,9);
+  assert.deepEqual(merged.noteCardStates["b.md"],{});
+  assert.equal(merged.syntaxCardStates.a.s,12);
+  assert.equal("noteCardStates" in settingsOnly(merged),false);
+  assert.deepEqual((await store(io,"b").initialize(seed(),90,true)).noteCardStates,merged.noteCardStates);
+});
+
 test("migration is one-time; a marker rejects stale settings and missing/future data",async()=>{
   const io=memoryAdapter(),a=store(io),data=seed();data.reviewEvents=[event("kept"),event("expired","2026-01-01")];
   await a.initialize(data,90);

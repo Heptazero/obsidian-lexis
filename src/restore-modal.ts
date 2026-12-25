@@ -1,6 +1,7 @@
 import { Modal, Notice, type App, type TFile } from "obsidian";
 import type { TranslationVars } from "./i18n";
 import type { LexisSettings } from "./types";
+import { saveNoteSchedule } from "./note-review-storage";
 
 interface RestoreModalHost {
   settings: LexisSettings;
@@ -38,15 +39,9 @@ export class LexisRestoreModal extends Modal {
       void (async () => {
         await this.app.fileManager.processFrontMatter(this.file, (frontmatter: Record<string, unknown>) => {
           delete frontmatter["lexis-status"];
-          delete frontmatter["lexis-s"];
-          delete frontmatter["lexis-d"];
-          delete frontmatter["lexis-due"];
-          delete frontmatter["lexis-last"];
-          delete frontmatter["lexis-reps"];
-          delete frontmatter["lexis-lapses"];
         });
         delete this.plugin.settings.reviewHistory[this.file.path];
-        await this.plugin.saveSettings();
+        await saveNoteSchedule(this.plugin, this.file.path, {});
         await this.plugin.rebuildIndex(false);
         new Notice(this.plugin.t("restore.resetDone", { word: this.file.basename }));
         this.close();

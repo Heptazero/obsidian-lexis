@@ -2,6 +2,7 @@ import type { App, Plugin, View } from "obsidian";
 import type { LexisEntry, LexisSettings } from "./types";
 import { textHighlightMatches, type TextHighlightMatch } from "./text-highlight-matches";
 import { automaticHighlighting } from "./highlight-mode";
+import type { TermMatcher } from "./term-matcher";
 
 interface SceneElement {
   id: string;
@@ -115,6 +116,7 @@ export interface ExcalidrawHighlightHost extends Plugin {
   settings: LexisSettings;
   index: Map<string, LexisEntry>;
   _pattern: string | null;
+  _matcher?: TermMatcher | null;
   _indexBuildId: number;
   resolveMatchKey(value: string): string;
   inlineStyleForEntry(entry: LexisEntry | undefined, options?: { external?: boolean }): string;
@@ -122,11 +124,11 @@ export interface ExcalidrawHighlightHost extends Plugin {
 
 export function firstExcalidrawMatch(
   text: string,
-  pattern: string | null,
+  patternOrMatcher: TermMatcher | string | null,
   resolveKey: (value: string) => string,
   index: Map<string, LexisEntry>,
 ): { key: string; entry: LexisEntry } | null {
-  const match = textHighlightMatches(text, pattern, resolveKey, index)[0];
+  const match = textHighlightMatches(text, patternOrMatcher, resolveKey, index)[0];
   return match ? { key: match.key, entry: match.entry } : null;
 }
 
@@ -183,15 +185,42 @@ export class ExcalidrawHighlights {
   constructor(private readonly host: ExcalidrawHighlightHost) {}
 
   start(): void {
-    this.refresh();
-    this.timer = window.setInterval(() => this.refresh(), 160);
-    this.host.registerInterval(this.timer);
+    this.syncPolling();
+    const workspace = this.host.app?.workspace;
+    if (workspace?.on && this.host.registerEvent) {
+      this.host.registerEvent(workspace.on("layout-change", () => this.syncPolling()));
+      this.host.registerEvent(workspace.on("active-leaf-change", () => this.syncPolling()));
+    }
   }
 
   destroy(): void {
-    window.clearInterval(this.timer);
+    this.stopPolling();
     for (const state of this.views.values()) this.removeState(state);
     this.views.clear();
+  }
+
+  private stopPolling(): void {
+    if (!this.timer) return;
+    window.clearInterval(this.timer);
+    this.timer = 0;
+  }
+
+  private hasExcalidrawLeaf(): boolean {
+    let found = false;
+    this.host.app?.workspace?.iterateAllLeaves?.((leaf) => {
+      if (leaf.view?.getViewType?.() === "excalidraw") found = true;
+    });
+    return found;
+  }
+
+  private syncPolling(): void {
+    this.refresh();
+    const active = this.hasExcalidrawLeaf();
+    if (active && !this.timer) {
+      this.timer = window.setInterval(() => this.refresh(), 160);
+    } else if (!active && this.timer) {
+      this.stopPolling();
+    }
   }
 
   highlightAt(event: MouseEvent): HTMLElement | null {
@@ -234,7 +263,8 @@ export class ExcalidrawHighlights {
     viewState.api = api;
     const appState = api.getAppState();
     const inactiveSignature = `inactive:${Number(automaticHighlighting(this.host.settings))}:${this.host._indexBuildId || 0}`;
-    if (!automaticHighlighting(this.host.settings) || !this.host._pattern || !this.host.index.size) {
+    const matcherOrPattern = this.host._matcher || this.host._pattern;
+    if (!automaticHighlighting(this.host.settings) || !matcherOrPattern || !this.host.index.size) {
       if (viewState.signature !== inactiveSignature) {
         viewState.signature = inactiveSignature;
         viewState.anchors = [];
@@ -273,9 +303,10 @@ export class ExcalidrawHighlights {
       liveIds.add(element.id);
       const text = element.text || element.originalText || "";
       const cached = viewState.matchCache.get(element.id);
+      const matcherOrPattern = this.host._matcher || this.host._pattern;
       const elementMatches = cached?.version === element.version && cached.text === text
         ? cached.matches
-        : textHighlightMatches(text, this.host._pattern, (value) => this.host.resolveMatchKey(value), this.host.index);
+        : textHighlightMatches(text, matcherOrPattern, (value) => this.host.resolveMatchKey(value), this.host.index);
       if (elementMatches !== cached?.matches) viewState.matchCache.set(element.id, { version: element.version, text, matches: elementMatches });
       if (elementMatches.length) matches.push({ element, text, matches: elementMatches });
     }
