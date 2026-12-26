@@ -41,10 +41,10 @@ Chrome 扩展  ⇄  http://127.0.0.1:<端口>  ⇄  Lexis(在 Obsidian 里跑的
 
 ## 自动更新（v0.1.18 起生效）
 
-- 更新清单托管在公开仓库 `Heptazero/obsidian-lexis`（不是这个私有 vault），文件 `zotero-updates.json`（仓库根目录），`manifest.json.applications.zotero.update_url` 指向它的 raw 地址。发布新版本的完整步骤：
-  1. `zotero-extension/manifest.json` 和 `scripts/build.sh` 的 `OUTPUT` 都 bump 版本号，`sh scripts/build.sh` 打包。
-  2. `shasum -a 256 dist/lexis-zotero-<版本号>.xpi` 拿哈希。
-  3. `gh release create zotero-v<版本号> dist/lexis-zotero-<版本号>.xpi --repo Heptazero/obsidian-lexis --title "Lexis for Zotero <版本号>" --notes "..."`（tag 必须带 `zotero-` 前缀，跟 Obsidian 插件本体的纯数字 tag 区分）。
+- Zotero 自动更新清单位于仓库根目录 `zotero-updates.json`。从仓库根目录执行，发布模板见 [CONTRIBUTING.md](CONTRIBUTING.md#write-release-notes-before-tagging)：
+  1. 更新 `pkg/zotero-extension/manifest.json` 中的版本，在 `releases/zotero.json` 填写英文说明，执行 `sh pkg/zotero-extension/scripts/build.sh`。
+  2. `shasum -a 256 pkg/zotero-extension/dist/lexis-zotero-<版本号>.xpi` 核对哈希。
+  3. 验证并推送对应标签后执行 `node scripts/release-notes.mjs zotero-v<版本号> --publish pkg/zotero-extension/dist/lexis-zotero-<版本号>.xpi`。
   4. 更新仓库根目录的 `zotero-updates.json`。同一兼容范围只保留最新正式版和上一稳定版；兼容范围变化时，另保留仍受支持的旧客户端能安装的最后一个版本。保持插件 ID 和更新地址不变。提交、推送并核验公开清单后，才能清理不再引用的旧 Release。
   5. 用 `curl` 核对 raw 地址和 release 附件都能公网访问。
 - v0.1.18 是最后一次需要用户手动装 xpi 的版本，之后 Zotero 会按自己的更新检查周期自动发现新版本并安装。

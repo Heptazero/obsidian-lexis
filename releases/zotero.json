@@ -1,0 +1,21 @@
+{
+  "zotero-v0.2.2": {
+    "title": "Consistent PDF lookup across writing systems",
+    "fixes": [
+      "Lexis recognizes terms that mix Chinese, Japanese or Korean text with Latin letters, with or without a space between scripts.",
+      "PDF highlights and hover cards now resolve these variants to the same dictionary entry."
+    ],
+    "upgrade": [
+      "For Zotero 9, install `lexis-zotero-0.2.2.xpi` through the plugin manager or use the automatic update feed. The five automated suites passed; interactive PDF behavior still needs verification."
+    ]
+  },
+  "zotero-v0.2.1": {
+    "title": "A stationary resize handle in the PDF reader",
+    "fixes": [
+      "Scrolling through a definition in Zotero no longer moves the resize handle out of reach."
+    ],
+    "upgrade": [
+      "For Zotero 9, install `lexis-zotero-0.2.1.xpi` through the plugin manager."
+    ]
+  }
+}

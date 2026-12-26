@@ -1,0 +1,51 @@
+{
+  "browser-v1.2.9": {
+    "title": "Firefox highlights that preserve page text",
+    "improvements": [
+      "On Gemini and Bilibili, Lexis uses native highlights without replacing text nodes. Hover cards and selection capture remain available.",
+      "After you add a term, Lexis updates only the affected highlights."
+    ],
+    "fixes": [
+      "Form fields named after DOM methods no longer interrupt highlighting.",
+      "If reloading the extension disconnects a tab, Lexis explains how to reconnect it."
+    ],
+    "upgrade": [
+      "Firefox only. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select the ZIP. This is a manual download, not a Firefox Add-ons update."
+    ]
+  },
+  "browser-v1.2.8": {
+    "title": "Language selection and hover cards on local sites",
+    "features": [
+      "Choose English or Chinese in the extension panel. The choice applies to selection tools, hover cards, entry forms, status messages and errors. Your notes and dictionary names stay unchanged.",
+      "Adjust the selection toolbar size independently of the Obsidian plugin."
+    ],
+    "fixes": [
+      "Hover cards on localhost open without wrapping or replacing page text."
+    ],
+    "upgrade": [
+      "Use [Lexis for Obsidian 1.17.30](https://github.com/Heptazero/obsidian-lexis/releases/tag/1.17.30) for translated card sections supplied by Obsidian. The Chrome and Firefox ZIPs are for manual installation."
+    ]
+  },
+  "browser-v1.2.7": {
+    "title": "Add terms from the browser toolbar",
+    "features": [
+      "Open **Add term** in the extension panel to save a term without selecting text on the page. Aliases and a definition are optional.",
+      "Turn on **Include the current webpage as a source** to save the page link. Selection capture still works as before."
+    ],
+    "upgrade": [
+      "Manual entry requires [Lexis for Obsidian 1.17.29](https://github.com/Heptazero/obsidian-lexis/releases/tag/1.17.29) and the local bridge. The Chrome and Firefox ZIPs are for manual installation."
+    ]
+  },
+  "browser-v1.1.1": {
+    "title": "Resize long definitions while scrolling",
+    "fixes": [
+      "The resize handle stays in the corner of the browser hover card as you scroll through an entry."
+    ]
+  },
+  "browser-v1.0.28": {
+    "title": "Remember the last dictionary used for capture",
+    "improvements": [
+      "When you select text on a webpage, the capture toolbar starts with the dictionary you chose last time."
+    ]
+  }
+}
