@@ -234,14 +234,8 @@ Lexis 不承诺读得更快，也不承诺不费力地学习。
 
 完整说明见 [Lexis 隐私政策](./PRIVACY.md)。
 
-## 开发
+## 开发与贡献
 
-仓库同时包含三个端：
+[贡献指南](CONTRIBUTING.md) 介绍了本地搭建、测试命令和提交要求。[架构说明](docs/architecture.md) 介绍了 Obsidian 插件与各端如何共享逻辑。欢迎用中文或英文讨论，提交信息和 PR 标题请使用英文。
 
-- Obsidian：`src/`，构建为 `main.js`
-- 浏览器：`pkg/browser-extension/`
-- Zotero：`pkg/zotero-extension/`
-
-Obsidian 源码使用 TypeScript。首次运行 `npm install`，之后可用 `npm run typecheck`、`npm run build` 和 `npm run dev`。发布包仍只有移动端可用的 `main.js`、`manifest.json`、`styles.css`。
-
-问题与贡献请提交到 [GitHub 仓库](https://github.com/Heptazero/obsidian-lexis)。
+[反馈问题或建议功能](https://github.com/Heptazero/obsidian-lexis/issues/new/choose) · [私下报告安全问题](SECURITY.md)

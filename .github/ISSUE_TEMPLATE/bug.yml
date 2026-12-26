@@ -1,0 +1,44 @@
+name: Bug report
+description: Report something that does not work as expected.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English and Chinese are welcome. Use a minimal example and remove tokens, private notes and personal paths.
+        For security issues, [report privately](https://github.com/Heptazero/obsidian-lexis/security/advisories/new).
+  - type: dropdown
+    id: client
+    attributes:
+      label: Affected client
+      multiple: true
+      options:
+        - Obsidian desktop
+        - Obsidian mobile
+        - Browser extension
+        - Zotero
+        - MarginNote
+        - macOS app
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Lexis version, host app version and operating system
+      placeholder: "Include both versions if using a companion and the Obsidian plugin."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include a small sample note, reading mode or reader plugin if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior
+      placeholder: "I expected ... Instead, ..."
+    validations:
+      required: true

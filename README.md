@@ -234,14 +234,8 @@ Lexis does not promise faster reading or learning without effort.
 
 See the full [Lexis Privacy Policy](./PRIVACY.md).
 
-## Development
+## Development and contributions
 
-The repository contains all three clients:
+Start with the [contributing guide](CONTRIBUTING.md) for setup, test commands and pull request requirements. The [architecture guide](docs/architecture.md) explains how the Obsidian plugin and companion clients share behavior.
 
-- Obsidian: `src/`, bundled to `main.js`
-- Browser: `pkg/browser-extension/`
-- Zotero: `pkg/zotero-extension/`
-
-The Obsidian source is TypeScript. Run `npm install` once, then use `npm run typecheck`, `npm run build`, or `npm run dev`. Releases still contain the mobile-compatible `main.js`, `manifest.json`, and `styles.css` only.
-
-Issues and contributions are welcome in the [GitHub repository](https://github.com/Heptazero/obsidian-lexis).
+[Report a bug or suggest a feature](https://github.com/Heptazero/obsidian-lexis/issues/new/choose) · [Report a security issue privately](SECURITY.md)
