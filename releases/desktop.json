@@ -1,0 +1,21 @@
+{
+  "desktop-v0.1.2": {
+    "title": "Text selection and lookup on macOS (preview)",
+    "features": [
+      "Select text to look it up or add it using the floating toolbar, or press `Control+Option+L`. Check selection status without logging the selected text."
+    ],
+    "improvements": [
+      "Lexis can read web text markers and check more parent elements for a selection. It retries once in apps that explicitly support manual accessibility activation.",
+      "A local build and install script lets developers update without downloading another ZIP."
+    ],
+    "fixes": [
+      "The main and settings windows no longer stay above other apps."
+    ],
+    "upgrade": [
+      "This separate preview requires Apple Silicon and macOS 13 or later. Keep Obsidian and the Lexis bridge running. It does not replace the Obsidian, Web or Zotero plugins.",
+      "The app is ad hoc signed and not notarized by Apple. After replacing it, you may need to remove and re-add its Accessibility permission.",
+      "Package and signature checks and 28 automated checks passed. Selection in ChatGPT and mouse interaction still need hands-on verification. Not every app exposes selected text.",
+      "This build has no OCR, simulated copy or in-app updater."
+    ]
+  }
+}

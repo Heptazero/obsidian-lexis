@@ -49,3 +49,24 @@ Commit a coherent, reviewable change after verification. Local previews, retries
 Leave version bumps, tags and releases to maintainers. Testing a change does not require publishing it. Batch compatible fixes into a patch, use a minor release for a complete backward-compatible feature and a major release for breaking changes. Ship urgent fixes separately when needed.
 
 Tag only the client being released. Obsidian uses bare version numbers; Web, Zotero and macOS use `browser-v`, `zotero-v` and `desktop-v` prefixes. Push only the intended tag. A numeric tag triggers the [Obsidian release workflow](.github/workflows/release.yml).
+
+### Write release notes before tagging
+
+Add the full tag as a key in the corresponding [release catalog](releases/): `obsidian.json`, `web.json`, `zotero.json` or `desktop.json`. Write the user-visible change in English, not a list of commits. For example:
+
+```json
+{
+  "1.2.3": {
+    "title": "PDF lookup across pages",
+    "features": ["Search for a term across the open PDF."],
+    "improvements": ["Page numbers now appear beside matches."],
+    "fixes": ["Jumping to a match keeps the current zoom level."],
+    "upgrade": ["Reopen the PDF after updating."],
+    "credits": ["Thanks to the reader who provided the sample file."]
+  }
+}
+```
+
+Use a short title without the product or version. Keep only relevant sections, with at least one bullet. Preview with `node scripts/release-notes.mjs TAG` and run `npm test`. Commit the notes with the release changes before pushing the tag.
+
+For Obsidian, the tag workflow publishes the three tracked assets. For companions, push the tag first, then run `node scripts/release-notes.mjs TAG --publish PACKAGE [PACKAGE...]` from the tagged checkout with the versioned ZIP or XPI files. Companions stay off Latest; desktop builds are previews. Publishing requires an existing remote tag and does not overwrite a release. If publication fails, inspect the release and its assets before retrying.
