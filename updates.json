@@ -1,0 +1,18 @@
+{
+  "addons": {
+    "{97f1546e-0a8d-4ba6-9045-0c7a45c613e7}": {
+      "updates": [
+        {
+          "version": "1.2.11",
+          "update_link": "https://github.com/Heptazero/obsidian-lexis/releases/download/browser-v1.2.11/lexis-web-firefox-1.2.11.xpi",
+          "update_hash": "sha256:63a59e704a34bf5a3de6a690b0db87ebeeebf867233030bc46cdbfd5af622131",
+          "applications": {
+            "gecko": {
+              "strict_min_version": "140.0"
+            }
+          }
+        }
+      ]
+    }
+  }
+}
