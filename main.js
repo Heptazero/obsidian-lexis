@@ -483,6 +483,7 @@ var MESSAGES = {
   "review.undo": { zh: "\u64A4\u9500 (Z)", en: "Undo (Z)" },
   "review.skip": { zh: "\u8DF3\u8FC7 (S)", en: "Skip (S)" },
   "review.openSource": { zh: "\u5728\u5F53\u524D\u6807\u7B7E\u9875\u6253\u5F00\u539F\u6587", en: "Open source in current tab" },
+  "curve.recentReviews": { zh: "\u6700\u8FD1\u590D\u4E60\uFF1A{dates}", en: "Recent reviews: {dates}" },
   "review.onlyTag": { zh: "\u53EA\u80CC #{tag}", en: "Review only #{tag}" },
   "review.show": { zh: "\u663E\u793A\u7B54\u6848 (\u7A7A\u683C)", en: "Show answer (Space)" },
   "review.again": { zh: "\u91CD\u6765", en: "Again" },
@@ -683,8 +684,8 @@ var MESSAGES = {
   "settings.clozeCard": { zh: "\u51FA\u5904\u586B\u7A7A", en: "Occurrence cloze" },
   "settings.showReviewMetadata": { zh: "\u663E\u793A\u590D\u4E60\u5185\u90E8\u72B6\u6001", en: "Show internal review state" },
   "settings.showReviewMetadataDesc": { zh: "\u9ED8\u8BA4\u5728\u5C5E\u6027\u9762\u677F\u9690\u85CF\uFF0C\u6570\u636E\u4ECD\u4FDD\u5B58\u5728\u7B14\u8BB0\u4E2D\u3002", en: "Hidden from Properties by default; the data remains in the note." },
-  "settings.ratingOffset": { zh: "\u8BC4\u5206\u680F\u5E95\u90E8\u95F4\u8DDD", en: "Rating bar bottom offset" },
-  "settings.ratingOffsetDesc": { zh: "\u79FB\u52A8\u7AEF\u7528\u4E8E\u907F\u5F00\u5DE5\u5177\u680F\u3002", en: "Keeps the mobile rating bar above the toolbar." },
+  "settings.ratingOffset": { zh: "\u79FB\u52A8\u7AEF\u8BC4\u5206\u680F\u5E95\u90E8\u4F4D\u7F6E", en: "Mobile rating bar position" },
+  "settings.ratingOffsetDesc": { zh: "\u8BC4\u5206\u680F\u81EA\u52A8\u907F\u5F00\u5DE5\u5177\u680F\uFF0C\u5361\u7247\u5E95\u90E8\u7559\u767D\u4F1A\u540C\u6B65\u8C03\u6574\u3002", en: "Moves the rating bar above the toolbar and keeps matching space below the card." },
   "settings.openReview": { zh: "\u6253\u5F00\u590D\u4E60", en: "Open review" },
   "settings.hoverFeedback": { zh: "\u60AC\u505C\u56DE\u6D41", en: "Hover feedback" },
   "settings.hoverFeedbackDesc": { zh: "\u628A\u8F83\u8FDC\u7684\u5230\u671F\u65E5\u63D0\u524D\u5230\u4ECA\u5929\uFF0C\u4E0D\u8BA1\u4F5C\u590D\u4E60\u3002", en: "Pulls distant due dates to today without recording a review." },
@@ -731,6 +732,12 @@ function createI18n(getLanguage) {
 }
 
 // src/curve.ts
+function recentReviewDates(card, limit = 4) {
+  const dates = (Array.isArray(card.history) ? card.history : []).map((event) => String(event?.date || "").slice(0, 10)).filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date));
+  const lastDate = String(card.last || "").slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(lastDate)) dates.push(lastDate);
+  return [...new Set(dates)].sort().reverse().slice(0, Math.max(1, limit));
+}
 function buildCurveSVG(card, { requestRetention, nextInterval, retrievability, addDaysStr, daysBetween: daysBetween2, todayStr }) {
   const currentS = Number(card.s);
   if (!currentS || isNaN(currentS)) return null;
@@ -776,7 +783,7 @@ function buildCurveSVG(card, { requestRetention, nextInterval, retrievability, a
       path += ` L${xx.toFixed(1)} ${y(retention).toFixed(1)}`;
     }
   }
-  const grid = [1, 0.5, 0].map((retention) => {
+  const grid = [1, 0.75, 0.5, 0.25, 0].map((retention) => {
     const yy = y(retention).toFixed(1);
     return `<line x1="${left}" y1="${yy}" x2="${W - right}" y2="${yy}" stroke="var(--background-modifier-border)" stroke-width="1"/><text x="${left - 5}" y="${(+yy + 3.5).toFixed(1)}" text-anchor="end" fill="var(--text-muted)" font-size="9">${Math.round(retention * 100)}%</text>`;
   }).join("");
@@ -795,7 +802,7 @@ function buildCurveSVG(card, { requestRetention, nextInterval, retrievability, a
   const todayRetention = retrievability(Math.max(0, daysBetween2(latest.date, today)), latest.s);
   const todayX = xDate(today);
   const todayPoint = today >= startDate && today <= endDate ? `<circle cx="${todayX.toFixed(1)}" cy="${y(todayRetention).toFixed(1)}" r="3" fill="var(--interactive-accent)"/>` : "";
-  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">` + grid + `<line x1="${left}" y1="${targetY}" x2="${W - right}" y2="${targetY}" stroke="var(--text-faint)" stroke-dasharray="3 3" stroke-width="1"/><path d="${path}" fill="none" stroke="var(--interactive-accent)" stroke-width="2"/>` + reviewMarks + todayPoint + `</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">` + grid + `<line x1="${left}" y1="${top}" x2="${left}" y2="${H - bottom}" stroke="var(--text-muted)" stroke-width="1"/><line x1="${left}" y1="${H - bottom}" x2="${W - right}" y2="${H - bottom}" stroke="var(--text-muted)" stroke-width="1"/><line x1="${left}" y1="${targetY}" x2="${W - right}" y2="${targetY}" stroke="var(--text-faint)" stroke-dasharray="3 3" stroke-width="1"/><path d="${path}" fill="none" stroke="var(--interactive-accent)" stroke-width="2"/>` + reviewMarks + todayPoint + `</svg>`;
 }
 
 // src/review-view.ts
@@ -830,7 +837,7 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
   }
   async onOpen() {
     this.registerDomEvent(window, "keydown", (event) => this.onKey(event));
-    this.registerDomEvent(window, "resize", () => this.updateMobileRateBarOffset());
+    this.registerDomEvent(window, "resize", () => this.updateMobileReviewLayout());
     const saved = this.plugin.takeReviewSession(this.leaf);
     if (!saved) {
       await this.refresh();
@@ -863,6 +870,7 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
     const c = this.contentEl;
     c.empty();
     c.addClass("lexis-review");
+    c.setCssStyles({ paddingBottom: "" });
     if (this.pos >= this.queue.length) {
       this.renderDone(c);
       return;
@@ -885,6 +893,13 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
     const sb = topbtns.createEl("button", { cls: "lexis-rv-undo", text: this.plugin.t("review.skip") });
     sb.addEventListener("click", () => this.skip());
     const card = c.createDiv({ cls: "lexis-rv-card" });
+    card.addEventListener("click", (event) => {
+      const image = event.composedPath().find((node) => node?.tagName === "IMG");
+      if (!image || !card.contains(image)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.openImagePreview(image);
+    }, { capture: true });
     let wordEl;
     if (item.type === "syntax" && item.syntax) {
       const source = card.createEl("button", { cls: "lexis-rv-source", text: `${item.file.basename} \xB7 L${item.syntax.line + 1}`, attr: { type: "button" } });
@@ -922,10 +937,10 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
     });
     this.rateBar = c.createDiv({ cls: "lexis-rv-rate" });
     this.rateBar.setCssStyles({ display: "none" });
-    const bs = this.plugin.settings.reviewBottomSpace || 70;
+    const bs = this.plugin.settings.reviewBottomSpace ?? 70;
+    this.containerEl.setCssProps({ "--lexis-review-bottom-space": `${bs}px` });
     const isPhone = this.containerEl.doc.body.classList.contains("is-phone");
     this.rateBar.setCssStyles({ marginBottom: isPhone ? "" : bs + "px" });
-    if (isPhone) this.updateMobileRateBarOffset();
     const grades = [[1, "review.again"], [2, "review.hard"], [3, "review.good"], [4, "review.easy"]];
     for (const [g, key] of grades) {
       const ivl = this.plugin.scheduleCard(item.card, g).interval;
@@ -936,6 +951,7 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
         void this.grade(g);
       });
     }
+    if (isPhone) this.updateMobileReviewLayout();
   }
   async reveal() {
     if (this.revealed) return;
@@ -943,6 +959,7 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
     this.showBtn.setCssStyles({ display: "none" });
     this.backEl.setCssStyles({ display: "" });
     this.rateBar.setCssStyles({ display: "" });
+    this.updateMobileReviewLayout();
     try {
       if (this._comp) this._comp.unload();
       this._comp = new import_obsidian3.Component();
@@ -959,16 +976,17 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
         openOcc();
         window.setTimeout(openOcc, 60);
       }
-      this.installAnswerInteractions();
     } catch (err) {
       this.backEl.setText(this.plugin.t("review.renderFailed", { error: errorMessage(err) }));
       console.error("[Lexis] reveal error", err);
     }
   }
-  updateMobileRateBarOffset() {
+  updateMobileReviewLayout() {
     if (!this.rateBar || !this.containerEl.doc.body.classList.contains("is-phone")) return;
     const navbarHeight = Math.ceil(this.containerEl.doc.querySelector(".mobile-navbar")?.getBoundingClientRect().height || 58);
-    this.rateBar.setCssProps({ "--lexis-mobile-navbar-height": `${navbarHeight}px` });
+    this.containerEl.setCssProps({ "--lexis-mobile-navbar-height": `${navbarHeight}px` });
+    const rateBarHeight = Math.ceil(this.rateBar.getBoundingClientRect().height);
+    if (rateBarHeight) this.containerEl.setCssProps({ "--lexis-mobile-rate-height": `${rateBarHeight}px` });
   }
   async grade(g) {
     if (!this.revealed) {
@@ -1079,16 +1097,6 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
     this._frontComp.load();
     await renderLexisMarkdown2(this.app, item.syntax.front, wordEl, item.file.path, this._frontComp);
   }
-  installAnswerInteractions() {
-    this.backEl.querySelectorAll("img").forEach((img) => {
-      img.classList.add("lexis-rv-zoomable");
-      img.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        this.openImagePreview(img);
-      });
-    });
-  }
   openImagePreview(source) {
     this.closeImagePreview();
     const overlay = this.containerEl.doc.body.createDiv({ cls: "lexis-rv-image-preview" });
@@ -1129,7 +1137,8 @@ var createReviewView = ({ reviewViewType, todayStr, renderLexisMarkdown: renderL
       void this.refresh();
     };
     this.plugin.renderHeatmap(d.createDiv({ cls: "lexis-hm-wrap" }));
-    c.setCssStyles({ paddingBottom: (this.plugin.settings.reviewBottomSpace || 70) + "px" });
+    const isPhone = this.containerEl.doc.body.classList.contains("is-phone");
+    c.setCssStyles({ paddingBottom: isPhone ? "" : `${this.plugin.settings.reviewBottomSpace ?? 70}px` });
   }
 };
 
@@ -1383,7 +1392,7 @@ function errorMessage2(error) {
 function textValue(value) {
   return typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? String(value) : "";
 }
-function createBridgeApi({ DEFAULT_SETTINGS: DEFAULT_SETTINGS2, TFile: TFile4, Component: Component4, todayStr, escapeRe: escapeRe2, renderLexisMarkdown: renderLexisMarkdown2, finishRenderMath: finishRenderMath2, escHtml, saveAnnotationImage: saveAnnotationImage2, vaultImageDataUrl: vaultImageDataUrl2 }) {
+function createBridgeApi({ DEFAULT_SETTINGS: DEFAULT_SETTINGS2, TFile: TFile4, Component: Component4, todayStr, recentReviewDates: recentReviewDates2, escapeRe: escapeRe2, renderLexisMarkdown: renderLexisMarkdown2, finishRenderMath: finishRenderMath2, escHtml, saveAnnotationImage: saveAnnotationImage2, vaultImageDataUrl: vaultImageDataUrl2 }) {
   class BridgeApi {
     // ---------- 词典桥接动作（由 Obsidian 卡片与外部阅读端共同调用） ----------
     // 网页划词/加出处:词不在库→新建,在库→加出处。来源是网址链接 [标题](url),不是 [[内链]]
@@ -1964,7 +1973,9 @@ ${line}`);
         const svg = this.buildCurveSVG(card);
         if (svg) {
           const due = card.due ? ` \xB7 \u4E0B\u6B21\u590D\u4E60 ${String(card.due).slice(0, 10)}` : "";
-          html += `<div class="lexis-web-sec">\u{1F9E0} \u8BB0\u5FC6\u66F2\u7EBF\uFF08\u590D\u4E60\u65E5\u671F \xD7 \u4FDD\u7559\u7387${due}\uFF09</div><div class="lexis-web-curve">${svg}</div>`;
+          const dates = recentReviewDates2(card);
+          const history = dates.length ? `<div class="lexis-curve-history">${escHtml(this.t("curve.recentReviews", { dates: dates.map((date) => date.slice(5)).join(" \xB7 ") }))}</div>` : "";
+          html += `<div class="lexis-web-sec">\u{1F9E0} \u8BB0\u5FC6\u66F2\u7EBF\uFF08\u590D\u4E60\u65E5\u671F \xD7 \u4FDD\u7559\u7387${due}\uFF09</div><div class="lexis-web-curve">${history}${svg}</div>`;
         }
       }
       if (showRelated && this.settings.showRelated) {
@@ -2593,6 +2604,10 @@ function createHighlightEngine({ Notice: Notice4, boundedSource: boundedSource2,
 }
 
 // src/document-highlights.ts
+function selectionTouchesLayer(layer, selection) {
+  if (!selection || selection.isCollapsed) return false;
+  return !!(selection.anchorNode && layer.contains(selection.anchorNode) || selection.focusNode && layer.contains(selection.focusNode));
+}
 function createDocumentHighlights() {
   class DocumentHighlights {
     // ---------- PDF 高亮(钩 pdf.js 文字层) ----------
@@ -2816,6 +2831,17 @@ function createDocumentHighlights() {
         if (!next.done) {
           this._pdfPending.delete(next.value);
           if (next.value.isConnected) {
+            if (this.pdfLayerHasSelection(next.value)) {
+              this._pdfPending.add(next.value);
+              next.value.parentElement?.querySelector(":scope > .lexis-pdf-hl-layer")?.classList.remove("is-geometry-changing");
+              if (!this._pdfResizeTimer) {
+                this._pdfResizeTimer = this._pdfWindow?.setTimeout(() => {
+                  this._pdfResizeTimer = 0;
+                  if (!this._pdfRaf) this._pdfRaf = this._pdfWindow?.requestAnimationFrame(flush) || 0;
+                }, 120) || 0;
+              }
+              return;
+            }
             this.scanPdfLayer(next.value);
             next.value.parentElement?.querySelector(":scope > .lexis-pdf-hl-layer")?.classList.remove("is-geometry-changing");
           }
@@ -2852,6 +2878,20 @@ function createDocumentHighlights() {
         let geometryChanged = false;
         for (const mu of muts) {
           const targetElement = mu.target.nodeType === 1 ? mu.target : mu.target.parentElement;
+          if (mu.type === "attributes") {
+            if (targetElement?.classList.contains("textLayer")) {
+              this.markPdfGeometryChanging(targetElement);
+              geometryChanged = true;
+            } else if (targetElement?.matches(".page, .canvasWrapper, canvas")) {
+              const page = targetElement.classList.contains("page") ? targetElement : targetElement.closest(".page");
+              const layer = page?.querySelector(":scope > .textLayer");
+              if (layer) {
+                this.markPdfGeometryChanging(layer);
+                geometryChanged = true;
+              }
+            }
+            continue;
+          }
           if (targetElement && !targetElement.closest(".lexis-hl,.lexis-pdf-hl-layer")) {
             const containingLayer = targetElement.classList.contains("textLayer") ? targetElement : targetElement.closest(".textLayer");
             if (containingLayer) {
@@ -2866,7 +2906,6 @@ function createDocumentHighlights() {
               }
             }
           }
-          if (mu.type === "attributes") continue;
           for (const node of mu.addedNodes) {
             if (node.nodeType !== 1) continue;
             const element = node;
@@ -2898,7 +2937,10 @@ function createDocumentHighlights() {
     markPdfGeometryChanging(layer) {
       if (!layer?.isConnected) return;
       this._pdfPending?.add(layer);
-      layer.parentElement?.querySelector(":scope > .lexis-pdf-hl-layer")?.classList.add("is-geometry-changing");
+      if (!this.pdfLayerHasSelection(layer)) layer.parentElement?.querySelector(":scope > .lexis-pdf-hl-layer")?.classList.add("is-geometry-changing");
+    }
+    pdfLayerHasSelection(layer) {
+      return selectionTouchesLayer(layer, this._pdfWindow?.getSelection() || null);
     }
     scanPdfLayer(layer) {
       if (!this.settings.enablePdfHighlight || !this.settings.enableHighlight) return;
@@ -3184,6 +3226,8 @@ function createReaderInteractions({ openAliasPicker }) {
         event.stopPropagation();
         window.clearTimeout(this._hideTimer);
         const start = popover.getBoundingClientRect();
+        const startHeight = popover.style.height;
+        const startMaxHeight = popover.style.maxHeight;
         const startX = event.clientX;
         const startY = event.clientY;
         popover.dataset.lexisResizing = "1";
@@ -3204,11 +3248,12 @@ function createReaderInteractions({ openAliasPicker }) {
           handle.removeEventListener("pointercancel", onPointerCancel);
           delete popover.dataset.lexisResizing;
           if (cancelled) {
-            popover.setCssStyles({ width: `${start.width}px`, height: `${start.height}px`, maxHeight: `${start.height}px` });
+            popover.setCssStyles({ width: `${start.width}px`, height: startHeight, maxHeight: startMaxHeight });
           } else {
             const result = popover.getBoundingClientRect();
             this.settings.popoverWidth = Math.round(result.width);
             this.settings.popoverMaxHeight = Math.round(result.height);
+            popover.setCssStyles({ height: "", maxHeight: `${this.settings.popoverMaxHeight}px` });
             void this.saveSettings();
           }
           this.positionPopover(popover, target);
@@ -3370,7 +3415,7 @@ function confirmAction(app, title, message) {
     new ConfirmModal(app).open();
   });
 }
-function createReaderUi({ buildCurveSVG: buildCurveSVG2, FSRS: FSRS2, addDaysStr, daysBetween: daysBetween2, todayStr, fmtDate, TFile: TFile4, Notice: Notice4, boundedSource: boundedSource2, escapeRe: escapeRe2, Component: Component4, renderLexisMarkdown: renderLexisMarkdown2, openRestoreModal }) {
+function createReaderUi({ buildCurveSVG: buildCurveSVG2, recentReviewDates: recentReviewDates2, FSRS: FSRS2, addDaysStr, daysBetween: daysBetween2, todayStr, fmtDate, TFile: TFile4, Notice: Notice4, boundedSource: boundedSource2, escapeRe: escapeRe2, Component: Component4, renderLexisMarkdown: renderLexisMarkdown2, openRestoreModal }) {
   class ReaderUi {
     // 遗忘曲线 SVG(FSRS 衰减)
     buildCurveSVG(card) {
@@ -3412,6 +3457,8 @@ function createReaderUi({ buildCurveSVG: buildCurveSVG2, FSRS: FSRS2, addDaysStr
           el.createDiv({ cls: "lexis-section-title", text: `\u{1F9E0} \u8BB0\u5FC6\u66F2\u7EBF\uFF08\u590D\u4E60\u65E5\u671F \xD7 \u4FDD\u7559\u7387${due}\uFF09` });
           const parsed = new DOMParser().parseFromString(svg, "image/svg+xml");
           const curve = el.createDiv({ cls: "lexis-curve" });
+          const dates = recentReviewDates2(card);
+          if (dates.length) curve.createDiv({ cls: "lexis-curve-history", text: this.t("curve.recentReviews", { dates: dates.map((date) => date.slice(5)).join(" \xB7 ") }) });
           curve.appendChild(curve.ownerDocument.importNode(parsed.documentElement, true));
         }
       }
@@ -3965,11 +4012,9 @@ ${line}---` + data.slice(fm.index + fm[0].length);
         "--lexis-popover-height": `${height}px`,
         "--lexis-popover-font-size": `${fontSize}px`
       });
-      const isPreview = pop.classList.contains("lexis-popover-preview");
-      const coarsePointer = pop.ownerDocument.defaultView?.matchMedia?.("(pointer: coarse)").matches;
       pop.setCssStyles({
         width: `${width}px`,
-        height: !isPreview && !coarsePointer ? `${height}px` : "",
+        height: "",
         maxHeight: `${height}px`,
         fontSize: `${fontSize}px`
       });
@@ -4982,8 +5027,9 @@ var createSettingsTab = ({ obsidian: obsidian5, PluginSettingTab: PluginSettingT
         this.plugin.applyReviewMetadataVisibility();
         await save();
       }));
-      new Setting3(fsrsSection).setName(t("settings.ratingOffset")).setDesc(t("settings.ratingOffsetDesc")).addSlider((s) => s.setLimits(0, 200, 5).setValue(this.plugin.settings.reviewBottomSpace).onChange(async (v) => {
-        this.plugin.settings.reviewBottomSpace = v;
+      new Setting3(fsrsSection).setName(t("settings.ratingOffset")).setDesc(t("settings.ratingOffsetDesc")).addSlider((s) => s.setLimits(0, 200, 5).setValue(this.plugin.settings.reviewBottomSpace).setInstant(true).setDisplayFormat((value) => `${value}px`).onChange(async (value) => {
+        this.plugin.settings.reviewBottomSpace = value;
+        this.app.workspace.containerEl.ownerDocument.querySelectorAll('.workspace-leaf-content[data-type="lexis-review-view"]').forEach((view) => view.setCssProps({ "--lexis-review-bottom-space": `${value}px` }));
         await save();
       }));
       new Setting3(fsrsSection).setName(t("home.start")).addButton((b) => b.setButtonText(t("settings.openReview")).setCta().onClick(() => this.plugin.openHome()));
@@ -5481,6 +5527,30 @@ function createReviewQueue({ todayStr }) {
   const descriptors = Object.getOwnPropertyDescriptors(ReviewQueue.prototype);
   delete descriptors.constructor;
   return descriptors;
+}
+
+// src/settings-migration.ts
+function pluginFolderName(manifestDir, pluginId) {
+  return (manifestDir || pluginId).replace(/\/+$/, "").split("/").pop() || pluginId;
+}
+function mergeRecord(legacy, current) {
+  const left = legacy && typeof legacy === "object" && !Array.isArray(legacy) ? legacy : {};
+  const right = current && typeof current === "object" && !Array.isArray(current) ? current : {};
+  return { ...left, ...right };
+}
+function migrateLegacySettings(current, legacy) {
+  if (!legacy || current.legacySettingsImported) return { settings: current, migrated: false };
+  return {
+    settings: {
+      ...current,
+      ...legacy,
+      reviewLog: mergeRecord(legacy.reviewLog, current.reviewLog),
+      reviewHistory: mergeRecord(legacy.reviewHistory, current.reviewHistory),
+      syntaxCardStates: mergeRecord(legacy.syntaxCardStates, current.syntaxCardStates),
+      legacySettingsImported: true
+    },
+    migrated: true
+  };
 }
 
 // src/workspace-documents.ts
@@ -5984,8 +6054,22 @@ var LexisPlugin = class extends import_obsidian7.Plugin {
     this.bridge?.stop();
     this._workspaceDocuments?.forEach((document2) => document2.body?.classList.remove("lexis-show-review-metadata"));
   }
+  async loadStoredSettings() {
+    const current = await this.loadData() || {};
+    if (pluginFolderName(this.manifest.dir, this.manifest.id) !== this.manifest.id || current.legacySettingsImported) return current;
+    const legacyPath = `${this.app.vault.configDir}/plugins/lexis-local/data.json`;
+    if (!await this.app.vault.adapter.exists(legacyPath)) return current;
+    try {
+      const legacy = JSON.parse(await this.app.vault.adapter.read(legacyPath));
+      const result = migrateLegacySettings(current, legacy);
+      if (result.migrated) await this.saveData(result.settings);
+      return result.settings;
+    } catch {
+      return current;
+    }
+  }
   async loadSettings() {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadStoredSettings());
     if ((!this.settings.tagRules || !this.settings.tagRules.length) && this.settings.tagRulesText) {
       this.settings.tagRules = this.parseTagRulesText(this.settings.tagRulesText);
       delete this.settings.tagRulesText;
@@ -6715,6 +6799,7 @@ Object.defineProperties(LexisPlugin.prototype, createBridgeApi({
   TFile: import_obsidian7.TFile,
   Component: import_obsidian7.Component,
   todayStr: todayString,
+  recentReviewDates,
   escapeRe,
   renderLexisMarkdown,
   finishRenderMath: import_obsidian7.finishRenderMath,
@@ -6739,6 +6824,7 @@ Object.defineProperties(LexisPlugin.prototype, createReaderInteractions({
 }));
 Object.defineProperties(LexisPlugin.prototype, createReaderUi({
   buildCurveSVG,
+  recentReviewDates,
   FSRS,
   addDaysStr: addDaysString,
   daysBetween,
