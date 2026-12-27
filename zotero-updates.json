@@ -56,6 +56,50 @@
               "strict_max_version": "9.*"
             }
           }
+        },
+        {
+          "version": "0.1.26",
+          "update_link": "https://github.com/Heptazero/obsidian-lexis/releases/download/zotero-v0.1.26/lexis-zotero-0.1.26.xpi",
+          "update_hash": "sha256:ff644d7fa2e1ef00de14fd6470697229e5536c41d2c440c46edd3504609d049c",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "9.0",
+              "strict_max_version": "9.*"
+            }
+          }
+        },
+        {
+          "version": "0.1.27",
+          "update_link": "https://github.com/Heptazero/obsidian-lexis/releases/download/zotero-v0.1.27/lexis-zotero-0.1.27.xpi",
+          "update_hash": "sha256:094a55c8359c13469d219bbba58c86bdd8322638ea87ba7e81c111a82c7dd43f",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "9.0",
+              "strict_max_version": "9.*"
+            }
+          }
+        },
+        {
+          "version": "0.2.0",
+          "update_link": "https://github.com/Heptazero/obsidian-lexis/releases/download/zotero-v0.2.0/lexis-zotero-0.2.0.xpi",
+          "update_hash": "sha256:f06a002bd07fc8c05dcbc6d9d4d1b922917916fed841cacdd78b01f60b86ddcd",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "9.0",
+              "strict_max_version": "9.*"
+            }
+          }
+        },
+        {
+          "version": "0.2.1",
+          "update_link": "https://github.com/Heptazero/obsidian-lexis/releases/download/zotero-v0.2.1/lexis-zotero-0.2.1.xpi",
+          "update_hash": "sha256:92c0986b67bcbe45c3c8c28e8df39d3ad760d270750a2ac79e0dd1518b1a768a",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "9.0",
+              "strict_max_version": "9.*"
+            }
+          }
         }
       ]
     }
