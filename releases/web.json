@@ -1,4 +1,15 @@
 {
+  "browser-v1.2.11": {
+    "title": "Signed installs and automatic updates for Firefox and Zen",
+    "features": [
+      "Install the Mozilla-signed XPI from GitHub Releases. Lexis Web stays installed after restarting Firefox or Zen.",
+      "The extension checks GitHub for signed updates using the browser's built-in updater. It is not listed in the Mozilla store."
+    ],
+    "upgrade": [
+      "Firefox 140+ or a compatible Zen build is required. Install the XPI once, including if you have the signed 1.2.10 build. Do not uninstall the signed extension first.",
+      "For a temporary ZIP install, remove the temporary extension and reconnect to your local Lexis bridge after installing the XPI."
+    ]
+  },
   "browser-v1.2.9": {
     "title": "Firefox highlights that preserve page text",
     "improvements": [

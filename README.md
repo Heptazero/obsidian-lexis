@@ -128,8 +128,8 @@ Install **Lexis** from *Settings → Community plugins → Browse*. For manual i
 
 ### Browser companion
 
-1. Download [Lexis Web 1.2.7 for Chrome](https://github.com/Heptazero/obsidian-lexis/releases/download/browser-v1.2.7/lexis-web-1.2.7.zip) or [Lexis Web 1.2.7 for Firefox](https://github.com/Heptazero/obsidian-lexis/releases/download/browser-v1.2.7/lexis-web-firefox-1.2.7.zip).
-2. Extract it, open `chrome://extensions`, enable **Developer mode**, and choose **Load unpacked**.
+1. **Chrome / Edge:** Extract the [Chrome ZIP](https://github.com/Heptazero/obsidian-lexis/releases/download/browser-v1.2.7/lexis-web-1.2.7.zip), enable **Developer mode** under Extensions and choose **Load unpacked**.
+2. **Firefox / Zen:** Look for a signed Lexis Web XPI in [GitHub Releases](https://github.com/Heptazero/obsidian-lexis/releases). In `about:addons`, use **Install Add-on From File**. Signed builds starting at 1.2.11 support automatic updates without a store listing.
 3. Enable *Local bridge* in Lexis settings, then copy its port and access token into Lexis Web.
 
 Chrome does not auto-update unpacked extensions. Replace the extracted folder with a newer browser release when needed.

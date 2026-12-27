@@ -67,7 +67,8 @@ export function createArgs(tag, files) {
     return [...args, "main.js", "manifest.json", "styles.css"];
   }
   const suffix = client === "zotero" ? ".xpi" : ".zip";
-  if (!files.length || files.some(f => f.startsWith("-") || !basename(f).endsWith("-" + version + suffix))) {
+  const isFirefox = f => client === "web" && basename(f) === "lexis-web-firefox-" + version + ".xpi";
+  if (!files.length || files.some(f => f.startsWith("-") || (!isFirefox(f) && !basename(f).endsWith("-" + version + suffix)))) {
     throw new Error("Supply the versioned companion package(s) for " + tag);
   }
   // Obsidian's updater reads /releases/latest. Companions must never take that slot.

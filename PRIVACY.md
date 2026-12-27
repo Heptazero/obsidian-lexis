@@ -1,6 +1,6 @@
 # Lexis Privacy Policy
 
-Last updated: October 14, 2026
+Last updated: December 27, 2026
 
 Lexis is a local-first personal lexicon for Obsidian. This policy covers the Lexis Obsidian plugin, the Lexis Web browser extension, and Lexis for Zotero.
 
@@ -32,6 +32,8 @@ Dictionary notes and review data remain ordinary files in the user's Obsidian va
 
 When the user clicks Check for updates in the Obsidian plugin settings, Lexis requests public release metadata from GitHub. Downloading plugin code requires a separate confirmation. These HTTPS requests contain ordinary connection information, such as an IP address and a Lexis User-Agent header; no notes, learning records, bridge tokens or vault paths are sent. There are no background update checks in this feature. Browser and Zotero bridge communication is unchanged.
 
+For signed Firefox and Zen builds starting with 1.2.11, the browser's own updater can periodically request a public update manifest and signed packages from GitHub. GitHub receives normal connection information such as IP address, not your notes, selected text or local bridge token. Manage automatic updates in the browser's add-on settings.
+
 ## Sharing and sale
 
 Lexis does not sell, rent or share note content or learning data with third parties. Those data are sent only to the user's own local Obsidian Lexis bridge when the user invokes or enables the relevant feature. The user-triggered GitHub update requests described above do not include those data.
@@ -62,7 +64,7 @@ Questions and privacy requests can be submitted through the [Lexis issue tracker
 
 # Lexis 隐私政策
 
-更新日期：2026 年 10 月 14 日
+更新日期：2026 年 12 月 27 日
 
 Lexis 是 Obsidian 的本地优先个人词典。本政策适用于 Lexis Obsidian 插件、Lexis Web 浏览器扩展和 Lexis for Zotero。
 
@@ -93,6 +95,8 @@ Lexis Web 只与 `127.0.0.1` 或 `localhost` 回环地址通信，并使用用�
 词典笔记和复习数据始终是用户 Obsidian 库里的普通文件。Lexis for Zotero 使用相同的本机桥接方式。
 
 用户点击 Obsidian 插件设置中的「检查更新」时，Lexis 会向 GitHub 请求公开的发布信息。下载插件代码需要另行确认。这些 HTTPS 请求包含 IP 地址、Lexis User-Agent 请求头等通常的连接信息，不会发送笔记、学习记录、桥接令牌或库路径。该功能不进行后台更新检查；浏览器和 Zotero 的桥接通信方式不变。
+
+从 Firefox / Zen 签名版 1.2.11 起，浏览器自带的更新程序可以定期向 GitHub 请求公开的更新清单和签名包。GitHub 收到 IP 地址等常规连接信息，不会收到笔记、选中文字或本机桥接令牌。可在浏览器的扩展设置里管理自动更新。
 
 ## 共享与出售
 

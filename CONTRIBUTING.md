@@ -69,4 +69,10 @@ Add the full tag as a key in the corresponding [release catalog](releases/): `ob
 
 Use a short title without the product or version. Keep only relevant sections, with at least one bullet. Preview with `node scripts/release-notes.mjs TAG` and run `npm test`. Commit the notes with the release changes before pushing the tag.
 
-For Obsidian, the tag workflow publishes the three tracked assets. For companions, push the tag first, then run `node scripts/release-notes.mjs TAG --publish PACKAGE [PACKAGE...]` from the tagged checkout with the versioned ZIP or XPI files. Companions stay off Latest; desktop builds are previews. Publishing requires an existing remote tag and does not overwrite a release. If publication fails, inspect the release and its assets before retrying.
+For Obsidian, the tag workflow publishes the three tracked assets. For Zotero and macOS, push the tag first, then run `node scripts/release-notes.mjs TAG --publish PACKAGE [PACKAGE...]` from the tagged checkout. Companions stay off Latest; desktop builds are previews.
+
+### Firefox and Zen
+
+Only maintainers should configure `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` in Actions secrets. Push a `browser-vX.Y.Z` tag from main after updating both browser manifests and the web catalog. The [Firefox workflow](.github/workflows/firefox.yml) submits an **unlisted** build and its review sources to Mozilla, publishes only the signed XPI on GitHub, and advances the `firefox-updates` branch after verifying the download. Never delete releases referenced by the feed. Attach any additional Chrome or Safari ZIPs separately.
+
+To preview locally, run `sh pkg/browser-extension/scripts/build.sh --firefox-release browser-vX.Y.Z` from a clean checkout. Inspect `pkg/browser-extension/dist/amo` (the script refuses to overwrite it). If approval takes over 40 minutes, wait for Mozilla to sign the submitted version. Download that XPI from the Developer Hub, rename it to `lexis-web-firefox-X.Y.Z.xpi`, publish with the release-notes command above and rerun the workflow for the tag. It checks the published package against the tagged sources before updating the feed.

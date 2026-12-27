@@ -9,6 +9,10 @@ VERSION=$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' "$EXT_DIR/manifest.json" | 
 # 三个目标共享同一份源码,只有 manifest 不同
 SHARED_FILES="config.js i18n.js alias-search.js curve-controls.js pill-position.js term-matcher.js content-cache.js background.js content-dom.js content-source.js content-math.js math-source-page.js content-core.js content-scan.js content-popover.js content.js highlight.css content.css popover.css popup.html popup-pill-position.js popup-manual-term.js popup.js"
 
+if [ "${1:-}" = "--firefox-release" ]; then
+  exec node "$SCRIPT_DIR/firefox-release.mjs" prepare "${2:?Expected browser-vX.Y.Z}" $SHARED_FILES
+fi
+
 if [ "${1:-}" = "--update-unpacked" ]; then
   CHROME_DIR=${2:-}
   case "$CHROME_DIR" in

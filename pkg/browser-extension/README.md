@@ -25,7 +25,13 @@ sh pkg/browser-extension/scripts/build.sh --update-unpacked "/absolute/path/to/l
 
 只更新扩展文件，不同步浏览器里的端口、令牌或词库缓存。文件同步完成后，在 Chrome / Edge 的扩展管理页点「重新加载」，再刷新原网页，不必删除扩展或再次导入。每台电脑的扩展连接自己的本机 Obsidian。
 
-## 装 Firefox 版
+## 装 Firefox / Zen 版
+
+长期使用：在 [GitHub Releases](https://github.com/Heptazero/obsidian-lexis/releases) 找到 Lexis Web 的 `lexis-web-firefox-版本.xpi`，从 `about:addons` → 齿轮 →「从文件安装附加组件」选择它，无需解压。需要 Firefox 140 或相应版本的 Zen。使用下方第 3 步连接本机词库。
+
+签名版不在 Mozilla 商店上架。从 1.2.11 起，浏览器按扩展更新设置向 GitHub 检查新版。已装签名版 1.2.10 的用户需要手动覆盖安装一次，不要先卸载。临时 ZIP 使用不同的 ID，切换时先移除临时版，重新设置桥接。
+
+### 临时开发版
 
 Firefox 用的是同一份源码,manifest 不同。先构建:
 

@@ -128,8 +128,8 @@ Lexis 不启用复习也能作为完整的阅读词典。如果少数词条值�
 
 ### 浏览器插件
 
-1. 下载 [Chrome 版 Lexis Web 1.2.7](https://github.com/Heptazero/obsidian-lexis/releases/download/browser-v1.2.7/lexis-web-1.2.7.zip)或 [Firefox 版 Lexis Web 1.2.7](https://github.com/Heptazero/obsidian-lexis/releases/download/browser-v1.2.7/lexis-web-firefox-1.2.7.zip)，然后解压。
-2. 打开 `chrome://extensions`，启用“开发者模式”，选择“加载已解压的扩展程序”。
+1. **Chrome / Edge：** 解压 [Chrome 版 ZIP](https://github.com/Heptazero/obsidian-lexis/releases/download/browser-v1.2.7/lexis-web-1.2.7.zip)，在扩展页打开“开发者模式”，选择“加载已解压的扩展程序”。
+2. **Firefox / Zen：** 在 [GitHub Releases](https://github.com/Heptazero/obsidian-lexis/releases) 查找 Lexis Web 签名版 XPI，在 `about:addons` 里选择“从文件安装附加组件”。从签名版 1.2.11 起支持自动更新，无需在商店上架。
 3. 在 Lexis 设置中启用“本机桥接”，把端口和访问令牌填入 Lexis Web。
 
 开发者模式加载的 Chrome 扩展不会自动更新。新版本发布后，用新文件夹替换旧文件夹。
