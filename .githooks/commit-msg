@@ -1,0 +1,19 @@
+#!/bin/sh
+# Git passes a message file. CI passes "-" to validate the PR title on stdin.
+set -eu
+LC_ALL=C awk '
+  function reject(reason) {
+    print "Lexis: " reason > "/dev/stderr"
+    failed = 1
+    exit 1
+  }
+  FILENAME != "-" && /^#/ { next }
+  /[^ -~]/ { reject("Use plain ASCII English without emoji in the subject and body.") }
+  ++lines == 1 {
+    if (length > 72) reject("Keep the subject within 72 characters.")
+    if ($0 !~ /^(feat|fix|docs|test|refactor|perf|style|build|ci|chore|revert)(\([a-z0-9][a-z0-9-]*\))?!?: [A-Za-z]/ || /[. ]$/)
+      reject("Expected a Conventional Commit, e.g. fix(browser): preserve selected text")
+  }
+  lines == 2 && NF { reject("Separate the subject and body with a blank line.") }
+  END { if (!failed && !lines) reject("A commit subject is required.") }
+' "$1"

@@ -1,29 +1,36 @@
-import { ItemView, Setting, TFile, type WorkspaceLeaf } from "obsidian";
+import { Component, ItemView, Setting, TFile, type WorkspaceLeaf } from "obsidian";
 import { LEXIS_HOME_VIEW } from "./constants";
 import type { TranslationVars } from "./i18n";
-import type { ClozeReviewMode, LexisSettings, ReviewContentMode, ReviewOptions, ReviewScopeMode, ReviewSortDirection, ReviewSortKey } from "./types";
+import { mountReviewDashboard, type DashboardViewHost } from "./review-dashboard-view";
+import { renderCollectionReview } from "./review-collection-controls";
+import { openManualTerm } from "./manual-term-modal";
+import type { ManualTermDraft } from "./manual-term-data";
+import type { LexisSettings, ReviewOptions, SuspendedReviewEntry } from "./types";
 
 export interface RetireCandidate {
   file: TFile;
   display: string;
   created: string;
   lastEncounter: string;
-  encounterCount: number;
-  hoverCount: number;
   occCount: number;
   sinceLast: number;
 }
 
-interface HomeViewHost {
+interface HomeViewHost extends DashboardViewHost {
   app: ItemView["app"];
   settings: LexisSettings;
   t(key: string, variables?: TranslationVars): string;
   computeStats(): { due: number; fresh: number; total: number };
   renderHeatmap(element: HTMLElement): void;
   dictFolders(): string[];
+  saveManualTerm(draft: ManualTermDraft): Promise<void>;
   collectReviewFolders(): string[];
   collectReviewTags(): string[];
+  collectSuspendedReviewItems(): Promise<SuspendedReviewEntry[]>;
+  restoreSuspendedReviewItem(key: string): Promise<void>;
+  collectArchivedFiles(): TFile[];
   openReview(options: ReviewOptions): Promise<void>;
+  openReviewLog(date?: string): Promise<void>;
   saveSettings(): Promise<void>;
   buildRetireCandidates(): Promise<RetireCandidate[]>;
   setRetired(file: TFile, retired: boolean): Promise<void>;
@@ -32,8 +39,11 @@ interface HomeViewHost {
 }
 
 export class LexisHomeView extends ItemView {
+  private dashboardCleanup: (() => void) | null = null;
+  private dashboardComponent: Component | null = null;
   private retireRenderTimer: number | undefined;
   sourceFilePath = "";
+  sourceWebUrl = "";
 
   constructor(leaf: WorkspaceLeaf, private readonly plugin: HomeViewHost) {
     super(leaf);
@@ -45,137 +55,148 @@ export class LexisHomeView extends ItemView {
   async onOpen(): Promise<void> { this.render(); }
 
   render(): void {
+    this.dashboardCleanup?.();
+    if (this.dashboardComponent) this.removeChild(this.dashboardComponent);
+    this.dashboardComponent = this.addChild(new Component());
     const container = this.contentEl;
     container.empty();
     container.addClass("lexis-home");
-    container.createEl("h3", { text: "📕 Lexis" });
-    const current = this.plugin.computeStats();
-    const stats = container.createDiv({ cls: "lexis-home-stats" });
-    stats.createDiv({ cls: "lexis-stat", text: `⏰ ${this.plugin.t("home.due", { count: current.due })}` });
-    stats.createDiv({ cls: "lexis-stat", text: `✨ ${this.plugin.t("home.new", { count: current.fresh })}` });
-    stats.createDiv({ cls: "lexis-stat", text: `📚 ${this.plugin.t("home.total", { count: current.total })}` });
-    this.plugin.renderHeatmap(container.createDiv({ cls: "lexis-hm-wrap" }));
+    const heading = container.createDiv({ cls: "lexis-home-heading" });
+    heading.createEl("h3", { text: "📕 Lexis" });
+    heading.createEl("button", { type: "button", cls: "mod-cta", text: this.plugin.t("manualTerm.add") })
+      .onclick = () => openManualTerm(this.plugin, this.sourceWebUrl);
+    const dashboard = container.createDiv();
+    this.dashboardCleanup = mountReviewDashboard(dashboard, this.plugin, this.dashboardComponent);
+    const history = container.createEl("details", { cls: "lexis-home-section" });
+    history.createEl("summary", { text: this.plugin.t("dashboard.history") });
+    let historyRendered = false;
+    history.addEventListener("toggle", () => {
+      if (history.open && !historyRendered) { historyRendered = true; this.plugin.renderHeatmap(history.createDiv({ cls: "lexis-hm-wrap" })); }
+    });
+    const custom = container.createEl("details", { cls: "lexis-home-section" });
+    custom.createEl("summary", { text: this.plugin.t("dashboard.custom") });
 
-    container.createEl("h4", { text: this.plugin.t("home.start") });
-    const folders = this.plugin.collectReviewFolders();
-    const tags = this.plugin.collectReviewTags();
-    const activeFile = this.app.workspace.getActiveFile();
-    const rememberedFile = this.sourceFilePath ? this.app.vault.getAbstractFileByPath(this.sourceFilePath) : null;
-    const currentFile = activeFile || (rememberedFile instanceof TFile ? rememberedFile : null);
-    let selectedScope: ReviewScopeMode = "vocab";
-    let selectedFolder = "";
-    let selectedTag = "";
-    let selectedContent: ReviewContentMode = "notes";
-    let selectedClozeMode: ClozeReviewMode = "separate";
-    let selectedSort: ReviewSortKey = "due";
-    let selectedDirection: ReviewSortDirection = "asc";
-    const controls = container.createDiv({ cls: "lexis-review-controls" });
-    let renderControls: () => void;
-    const rerenderControls = () => {
-      const scrollTop = container.scrollTop;
-      renderControls();
-      container.scrollTop = scrollTop;
-      container.ownerDocument.defaultView?.requestAnimationFrame(() => { container.scrollTop = scrollTop; });
-    };
-    const addSegments = <T extends string>(setting: Setting, options: Array<[T, string]>, value: T, select: (next: T) => void) => {
-      const group = setting.controlEl.createDiv({ cls: "lexis-segments" });
-      for (const [key, label] of options) {
-        const button = group.createEl("button", { cls: `lexis-segment${key === value ? " is-active" : ""}`, text: label, attr: { type: "button" } });
-        button.addEventListener("click", () => select(key));
-      }
-    };
-    renderControls = () => {
-      controls.empty();
-      new Setting(controls).setName(this.plugin.t("home.reviewScope")).addDropdown((dropdown) => dropdown
-        .addOption("vocab", this.plugin.t("home.scopeVocab"))
-        .addOption("folder", this.plugin.t("home.scopeFolder"))
-        .addOption("tag", this.plugin.t("home.scopeTag"))
-        .addOption("current", this.plugin.t("home.scopeCurrent"))
-        .setValue(selectedScope)
-        .onChange((value) => {
-          if (["vocab", "folder", "tag", "current"].includes(value)) selectedScope = value as ReviewScopeMode;
-          rerenderControls();
-        }));
-      if (selectedScope === "folder") {
-        new Setting(controls).setName(this.plugin.t("home.reviewFolder")).addDropdown((dropdown) => {
-          dropdown.addOption("", this.plugin.t("home.scopeAllFiles"));
-          for (const folder of folders) dropdown.addOption(folder, folder);
-          dropdown.setValue(selectedFolder).onChange((value) => { selectedFolder = value; });
-        });
-      }
-      if (selectedScope === "tag") {
-        new Setting(controls).setName(this.plugin.t("home.reviewTag")).addDropdown((dropdown) => {
-          dropdown.addOption("", this.plugin.t("home.chooseTag"));
-          for (const tag of tags) dropdown.addOption(tag, `#${tag}`);
-          dropdown.setValue(selectedTag).onChange((value) => { selectedTag = value; });
-        });
-      }
-      if (selectedScope === "current") {
-        new Setting(controls).setName(this.plugin.t("home.currentNote")).setDesc(currentFile?.path || this.plugin.t("home.noCurrentNote"));
-      }
-      const contentSetting = new Setting(controls).setName(this.plugin.t("home.reviewContent"));
-      addSegments(contentSetting, [
-        ["notes", this.plugin.t("home.contentNotes")],
-        ["syntax", this.plugin.t("home.contentSyntax")],
-        ["both", this.plugin.t("home.contentBoth")],
-      ], selectedContent, (value) => { selectedContent = value; rerenderControls(); });
-      if (selectedContent !== "notes") {
-        const clozeSetting = new Setting(controls).setName(this.plugin.t("home.clozeMode"));
-        addSegments(clozeSetting, [
-          ["separate", this.plugin.t("home.clozeSeparate")],
-          ["combined", this.plugin.t("home.clozeCombined")],
-        ], selectedClozeMode, (value) => { selectedClozeMode = value; rerenderControls(); });
-      }
-      new Setting(controls).setName(this.plugin.t("home.sortBy")).addDropdown((dropdown) => {
-        dropdown
-          .addOption("due", this.plugin.t("home.sortDue"))
-          .addOption("wordCount", this.plugin.t("home.sortWordCount"))
-          .addOption("modified", this.plugin.t("home.sortModified"))
-          .addOption("created", this.plugin.t("home.sortCreated"))
-          .addOption("frequency", this.plugin.t("home.frequency"))
-          .addOption("random", this.plugin.t("home.random"))
-          .setValue(selectedSort);
-        dropdown.onChange((value) => {
-          if (["due", "wordCount", "modified", "created", "frequency", "random"].includes(value)) selectedSort = value as ReviewSortKey;
-          rerenderControls();
-        });
-      });
-      if (selectedSort !== "random") {
-        const directionSetting = new Setting(controls).setName(this.plugin.t("home.sortDirection"));
-        addSegments(directionSetting, [
-          ["asc", this.plugin.t("home.ascending")],
-          ["desc", this.plugin.t("home.descending")],
-        ], selectedDirection, (value) => { selectedDirection = value; rerenderControls(); });
-      }
-      new Setting(controls)
-        .addButton((button) => button
-          .setButtonText(this.plugin.t("home.start"))
-          .setCta()
-          .setDisabled((selectedScope === "current" && !currentFile) || (selectedScope === "tag" && !selectedTag))
-          .onClick(() => this.plugin.openReview({
-            scope: selectedScope,
-            folder: selectedFolder,
-            tag: selectedTag,
-            file: currentFile?.path,
-            content: selectedContent,
-            clozeMode: selectedClozeMode,
-            sortBy: selectedSort,
-            sortDirection: selectedDirection,
-          })))
-        .addExtraButton((button) => button
-          .setIcon("refresh-cw")
-          .setTooltip(this.plugin.t("common.refresh"))
-          .onClick(() => this.render()));
-    };
-    renderControls();
+    renderCollectionReview(custom, this.app, this.plugin, this.dashboardComponent);
 
+    void this.renderSuspendedItems(container);
+    this.renderArchivedItems(container);
     void this.renderRetireCandidates(container);
+  }
+
+  private renderArchivedItems(container: HTMLElement): void {
+    const files = this.plugin.collectArchivedFiles();
+    const section = container.createEl("details", { cls: "lexis-home-section lexis-archived-section" });
+    section.open = !this.plugin.settings.homeArchivedCollapsed;
+    const summary = section.createEl("summary", { cls: "lexis-home-section-summary" });
+    const summaryLabel = summary.createSpan({ text: `📦 ${this.plugin.t("home.archived")} (${files.length})` });
+    const body = section.createDiv({ cls: "lexis-home-section-body" });
+    section.addEventListener("toggle", () => {
+      this.plugin.settings.homeArchivedCollapsed = !section.open;
+      void this.plugin.saveSettings();
+    });
+    if (!files.length) {
+      body.createDiv({ cls: "lexis-dim", text: this.plugin.t("home.noArchived") });
+      return;
+    }
+
+    const rows = new Map<string, HTMLElement>();
+    for (const file of files) {
+      const row = body.createDiv({ cls: "lexis-archive-row" });
+      rows.set(file.path, row);
+      const info = row.createDiv({ cls: "lexis-suspended-info" });
+      const name = info.createEl("a", { text: file.basename, href: "#", cls: "lexis-suspended-name" });
+      name.addEventListener("click", (event) => {
+        event.preventDefault();
+        void this.plugin.app.workspace.getLeaf(false).openFile(file);
+      });
+      info.createDiv({ cls: "lexis-suspended-meta", text: this.plugin.t("home.archivedMeta") });
+      const restore = row.createEl("button", { text: this.plugin.t("home.restoreArchived") });
+      restore.addEventListener("click", () => {
+        void (async () => {
+          restore.disabled = true;
+          try {
+            await this.plugin.setArchived(file, false);
+            rows.delete(file.path);
+            row.remove();
+            summaryLabel.setText(`📦 ${this.plugin.t("home.archived")} (${rows.size})`);
+            if (!rows.size) body.createDiv({ cls: "lexis-dim", text: this.plugin.t("home.noArchived") });
+          } catch {
+            restore.disabled = false;
+          }
+        })();
+      });
+    }
+  }
+
+  private async renderSuspendedItems(container: HTMLElement): Promise<void> {
+    const section = container.createEl("details", { cls: "lexis-home-section lexis-suspended-section" });
+    section.open = !this.plugin.settings.homeSuspendedCollapsed;
+    const summary = section.createEl("summary", { cls: "lexis-home-section-summary" });
+    const summaryLabel = summary.createSpan({ text: `⏸️ ${this.plugin.t("home.suspended")}` });
+    const body = section.createDiv({ cls: "lexis-home-section-body" });
+    section.addEventListener("toggle", () => {
+      this.plugin.settings.homeSuspendedCollapsed = !section.open;
+      void this.plugin.saveSettings();
+    });
+    body.setText(this.plugin.t("common.loading"));
+
+    let entries: SuspendedReviewEntry[] = [];
+    try { entries = await this.plugin.collectSuspendedReviewItems(); } catch { entries = []; }
+    if (!body.isConnected) return;
+    body.empty();
+    summaryLabel.setText(`⏸️ ${this.plugin.t("home.suspended")} (${entries.length})`);
+    if (!entries.length) {
+      body.createDiv({ cls: "lexis-dim", text: this.plugin.t("home.noSuspended") });
+      return;
+    }
+
+    const rows = new Map<string, HTMLElement>();
+    const renderEmpty = () => {
+      if (rows.size === 0 && body.isConnected) body.createDiv({ cls: "lexis-dim", text: this.plugin.t("home.noSuspended") });
+    };
+    for (const entry of entries) {
+      const row = body.createDiv({ cls: "lexis-suspended-row" });
+      rows.set(entry.key, row);
+      const info = row.createDiv({ cls: "lexis-suspended-info" });
+      const name = info.createEl("a", { text: entry.label, href: "#", cls: "lexis-suspended-name" });
+      name.addEventListener("click", (event) => {
+        event.preventDefault();
+        void this.plugin.app.workspace.getLeaf(false).openFile(entry.file);
+      });
+      info.createDiv({
+        cls: "lexis-suspended-meta",
+        text: entry.type === "syntax" && entry.line != null
+          ? `${this.plugin.t("home.suspendedSyntax")} · ${this.plugin.t("home.line", { line: entry.line + 1 })}`
+          : this.plugin.t("home.suspendedNote"),
+      });
+      const restore = row.createEl("button", { text: this.plugin.t("home.restoreSuspendedOne") });
+      restore.addEventListener("click", () => {
+        void (async () => {
+          restore.disabled = true;
+          try {
+            await this.plugin.restoreSuspendedReviewItem(entry.key);
+            rows.delete(entry.key);
+            row.remove();
+            summaryLabel.setText(`⏸️ ${this.plugin.t("home.suspended")} (${rows.size})`);
+            renderEmpty();
+          } catch {
+            restore.disabled = false;
+          }
+        })();
+      });
+    }
   }
 
   private async renderRetireCandidates(container: HTMLElement): Promise<void> {
     const days = this.plugin.settings.retireCandidateDays ?? 90;
-    const wrapper = container.createDiv({ cls: "lexis-retire-wrap" });
-    wrapper.createEl("h4", { text: `🗑️ ${this.plugin.t("home.retire")}` });
+    const section = container.createEl("details", { cls: "lexis-home-section lexis-retire-section" });
+    section.open = !this.plugin.settings.homeRetireCollapsed;
+    const summary = section.createEl("summary", { cls: "lexis-home-section-summary", text: `🗑️ ${this.plugin.t("home.retire")}` });
+    const wrapper = section.createDiv({ cls: "lexis-retire-wrap lexis-home-section-body" });
+    section.addEventListener("toggle", () => {
+      this.plugin.settings.homeRetireCollapsed = !section.open;
+      void this.plugin.saveSettings();
+    });
     new Setting(wrapper)
       .setName(this.plugin.t("home.retireThreshold"))
       .setDesc(this.plugin.t("home.retireThresholdDesc"))
@@ -190,8 +211,10 @@ export class LexisHomeView extends ItemView {
     let candidates: RetireCandidate[];
     try {
       candidates = await this.plugin.buildRetireCandidates();
-    } catch {
-      candidates = [];
+    } catch (error) {
+      console.warn("[Lexis] Cannot calculate retirement candidates", error);
+      if (list.isConnected) list.setText(this.plugin.t("home.encounterDataError"));
+      return;
     }
     if (!list.isConnected) return;
     list.empty();
@@ -199,6 +222,7 @@ export class LexisHomeView extends ItemView {
       list.createDiv({ cls: "lexis-dim", text: this.plugin.t("home.noCandidates") });
       return;
     }
+    summary.setText(`🗑️ ${this.plugin.t("home.retire")} (${candidates.length})`);
 
     const selected = new Set<string>();
     const rows = new Map<string, HTMLElement>();
@@ -227,8 +251,7 @@ export class LexisHomeView extends ItemView {
         cls: "lexis-retire-meta",
         text: this.plugin.t("home.candidateMeta", {
           created: candidate.created,
-          encounters: candidate.encounterCount,
-          hovers: candidate.hoverCount,
+          last: candidate.lastEncounter,
           occurrences: candidate.occCount,
           days: candidate.sinceLast,
         }),
@@ -265,5 +288,5 @@ export class LexisHomeView extends ItemView {
     });
   }
 
-  async onClose(): Promise<void> {}
+  async onClose(): Promise<void> { this.dashboardCleanup?.(); }
 }

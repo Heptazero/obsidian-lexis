@@ -1,8 +1,10 @@
 import esbuild from "esbuild";
 import process from "node:process";
 import { builtinModules } from "node:module";
+import { buildShared } from "./pkg/browser-extension/scripts/build-shared.mjs";
 
 const production = process.argv[2] === "production";
+await buildShared("pkg/browser-extension");
 const context = await esbuild.context({
   banner: { js: "/* Generated from TypeScript source. Edit src/, not main.js. */" },
   entryPoints: ["src/main.ts"],

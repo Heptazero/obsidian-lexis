@@ -3,6 +3,58 @@
 if (typeof importScripts === "function") importScripts("config.js");
 const { defaultConnection, normalizePort } = globalThis.LexisWebConfig;
 const DEFAULT_CFG = { ...defaultConnection, token: "", highlight: true, showMemoryCurve: true, color: "#7c5cff", style: "wavy" };
+const REQUEST_TIMEOUT_MS = 15000;
+const OCCURRENCE_TIMEOUT_MS = 30000;
+const inFlight = new Map();
+const lowPriorityQueue = [];
+const pendingPromotions = new Map();
+let activeHighPriority = 0;
+let activeLowPriority = 0;
+
+function drainLowPriority() {
+  while (activeHighPriority === 0 && activeLowPriority < 1 && lowPriorityQueue.length) {
+    const next = lowPriorityQueue.shift();
+    if (!next || next.started) continue;
+    next.started = true;
+    activeLowPriority++;
+    next.run().finally(() => {
+      activeLowPriority--;
+      drainLowPriority();
+    });
+  }
+}
+
+function schedulePriority(id, priority, task) {
+  if (priority !== "low") {
+    activeHighPriority++;
+    return Promise.resolve().then(task).finally(() => {
+      activeHighPriority--;
+      drainLowPriority();
+    });
+  }
+  return new Promise((resolve, reject) => {
+    const item = {
+      started: false,
+      run: () => {
+        pendingPromotions.delete(id);
+        return Promise.resolve().then(task).then(resolve, reject);
+      },
+    };
+    pendingPromotions.set(id, () => {
+      if (item.started) return;
+      item.started = true;
+      const idx = lowPriorityQueue.indexOf(item);
+      if (idx >= 0) lowPriorityQueue.splice(idx, 1);
+      activeHighPriority++;
+      item.run().finally(() => {
+        activeHighPriority--;
+        drainLowPriority();
+      });
+    });
+    lowPriorityQueue.push(item);
+    drainLowPriority();
+  });
+}
 
 async function getCfg() {
   const { cfg } = await chrome.storage.local.get("cfg");
@@ -12,19 +64,42 @@ async function getCfg() {
 }
 function base(cfg) { return `http://${cfg.host}:${cfg.port}`; }
 
-async function api(cfg, path, { query, method = "GET", body } = {}) {
+async function fetchJson(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+  try {
+    const response = await fetch(url, { ...options, signal: controller.signal });
+    return await response.json();
+  } catch (error) {
+    if (error && error.name === "AbortError") throw new Error(timedOut ? "request-timeout" : "request-cancelled");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function api(cfg, path, { query, method = "GET", body, timeoutMs } = {}) {
   const u = new URL(base(cfg) + path);
   if (query) for (const k in query) u.searchParams.set(k, query[k]);
   const headers = {};
   if (cfg.token) headers["X-Lexis-Token"] = cfg.token;
   if (body != null) headers["Content-Type"] = "application/json";
-  const r = await fetch(u.toString(), {
+  return fetchJson(u.toString(), {
     method,
     headers,
     body: body == null ? undefined : JSON.stringify(body),
     cache: "no-store",
-  });
-  return r.json();
+  }, timeoutMs);
+}
+
+function sharedRequest(type, key, request) {
+  const id = `${type}:${key}`;
+  if (!inFlight.has(id)) {
+    const pending = request().finally(() => inFlight.delete(id));
+    inFlight.set(id, pending);
+  }
+  return inFlight.get(id);
 }
 
 async function flushPending(cfg) {
@@ -45,16 +120,15 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     try { cfg = await getCfg(); } catch (e) { sendResponse({ ok: false, error: "no-config" }); return; }
     try {
       if (msg.type === "ping") {
-        const r = await fetch(`${base(cfg)}/ping`, { cache: "no-store" });
-        sendResponse(await r.json());
+        sendResponse(await fetchJson(`${base(cfg)}/ping`, { cache: "no-store" }));
         return;
       }
       if (msg.type === "sync") {
         const data = await api(cfg, "/words");
         if (data && data.ok) {
           const folderOf = (p) => { if (!p) return ""; const i = p.lastIndexOf("/"); return i > 0 ? p.slice(0, i) : ""; };
-          const words = (data.words || []).map((x) => ({ k: x.key, w: x.word, t: x.tags || [], f: folderOf(x.file), c: x.color, o: x.opacity, v: x.visible !== false, s: x.wstyle }));
-          const meta = { count: words.length, syncedAt: Date.now(), version: data.version };
+          const words = (data.words || []).map((x) => ({ k: x.key, w: x.word, a: !!x.alias, i: !!x.inline, p: x.file || "", t: x.tags || [], f: folderOf(x.file), d: x.dictionaries, c: x.color, o: x.opacity, v: x.visible !== false, s: x.wstyle }));
+          const meta = { count: words.length, syncedAt: Date.now(), version: data.version, schema: 2 };
           const styleConfig = data.styleConfig || null;
           await chrome.storage.local.set({ words, meta, styleConfig });
           // 同步成功后重放离线队列
@@ -63,8 +137,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         } else sendResponse(data || { ok: false, error: "no-data" });
         return;
       }
-      if (msg.type === "detail") {
-        sendResponse(await api(cfg, "/word", { query: { key: msg.key } }));
+      if (msg.type === "detail" || msg.type === "occurrences") {
+        const query = { key: msg.key };
+        if (msg.language === "en" || msg.language === "zh") query.lang = msg.language;
+        const occurrences = msg.type === "occurrences";
+        const isLow = msg.priority === "low";
+        const flightId = `${msg.type}:${JSON.stringify(query)}`;
+        if (!isLow) pendingPromotions.get(flightId)?.();
+        const requestQuery = isLow && !occurrences ? { ...query, preload: "1" } : query;
+        sendResponse(await sharedRequest(msg.type, JSON.stringify(query), () => schedulePriority(flightId, isLow ? "low" : "high", () => api(cfg, occurrences ? "/occurrences" : "/word",
+          { query: requestQuery, timeoutMs: occurrences ? OCCURRENCE_TIMEOUT_MS : REQUEST_TIMEOUT_MS }))));
         return;
       }
       if (msg.type === "delete") {
@@ -88,6 +170,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         try {
           sendResponse(await api(cfg, "/encounter", { method: "POST", body: msg.payload || {} }));
         } catch (e) { sendResponse({ ok: false, error: "offline" }); }
+        return;
+      }
+      if (msg.type === "manual-add") {
+        const query = msg.language === "en" || msg.language === "zh" ? { lang: msg.language } : undefined;
+        sendResponse(await api(cfg, "/manual-add", { method: "POST", body: msg.payload || {}, query }));
         return;
       }
       if (msg.type === "add") {

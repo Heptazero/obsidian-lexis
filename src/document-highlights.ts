@@ -1,7 +1,10 @@
 "use strict";
 
-import type { App, TFile } from "obsidian";
-import type { LexisEntry, LexisSettings } from "./types";
+import type { App } from "obsidian";
+import type { HighlightStyle, LexisEntry, LexisSettings } from "./types";
+import { setPdfTargets, type PdfTarget } from "./pdf-highlight-targets";
+import { automaticHighlighting } from "./highlight-mode";
+import type { TermMatcher } from "./term-matcher";
 
 type HighlightStyleOptions = { external?: boolean; pdf?: boolean };
 type PdfPart = { node: Text; text: string; rect: DOMRect };
@@ -10,12 +13,22 @@ type PdfRef = { node: Text; offset: number };
 type PdfStream = { text: string; map: (PdfRef | null)[] };
 type PdfSegment = { node: Text; start: number; end: number };
 type PdfCandidate = { key: string; entry: LexisEntry; segments: PdfSegment[]; length: number };
-type EpubHooks = { over: (event: MouseEvent) => void; out: (event: MouseEvent) => void; click: (event: MouseEvent) => void; mouseup: (event: MouseEvent) => void };
 type ObserverWindow = Window & { MutationObserver: typeof MutationObserver; ResizeObserver?: typeof ResizeObserver };
 
 function selectionTouchesLayer(layer: Pick<Node, "contains">, selection: Pick<Selection, "isCollapsed" | "anchorNode" | "focusNode"> | null): boolean {
   if (!selection || selection.isCollapsed) return false;
   return !!((selection.anchorNode && layer.contains(selection.anchorNode)) || (selection.focusNode && layer.contains(selection.focusNode)));
+}
+
+function pdfHighlightBand(lineHeight: number, style: HighlightStyle, text = ""): { topOffset: number; height: number } {
+  if (style === "background") {
+    const height = lineHeight * (/\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Hangul}/u.test(text) ? 0.8 : 0.7);
+    return { topOffset: (lineHeight - height) / 2, height };
+  }
+  const height = style === "underline"
+    ? Math.max(1.2, Math.min(2, lineHeight * 0.1))
+    : Math.max(2, Math.min(3, lineHeight * 0.15));
+  return { topOffset: Math.max(0, lineHeight - height + 1), height };
 }
 
 function createDocumentHighlights(): PropertyDescriptorMap {
@@ -24,6 +37,7 @@ function createDocumentHighlights(): PropertyDescriptorMap {
   declare settings: LexisSettings;
   declare index: Map<string, LexisEntry>;
   declare _pattern: string | null;
+  declare _matcher?: TermMatcher | null;
   declare _pdfObserver: MutationObserver | null;
   declare _pdfDocument: Document | null;
   declare _pdfWindow: Window | null;
@@ -34,20 +48,16 @@ function createDocumentHighlights(): PropertyDescriptorMap {
   declare _pdfObservedSizes: WeakMap<Element, string> | null;
   declare _pdfPending: Set<HTMLElement>;
   declare _pdfScheduleFlush: ((delay?: number) => void) | null;
-  declare _epubIframeObserver: MutationObserver | null;
-  declare _epubHostDocument: Document | null;
-  declare _epubIframeFrames: WeakSet<HTMLIFrameElement> | null;
-  declare _epubIframeDocs: Map<Document, EpubHooks> | null;
   declare applyAlpha: (color: string, alpha: number | null) => string;
   declare colorForEntry: (entry: LexisEntry) => string;
   declare highlightAlphaForEntry: (entry: LexisEntry) => number;
   declare highlightVisibleForEntry: (entry: LexisEntry) => boolean;
+  declare styleKindForEntry: (entry: LexisEntry) => HighlightStyle;
   declare inlineStyleForEntry: (entry: LexisEntry | undefined, options?: HighlightStyleOptions) => string;
   declare maybeShowSelPill: (event: MouseEvent, fromEpubIframe?: boolean) => void;
   declare onClick: (event: MouseEvent) => void;
   declare onMouseOut: (event: MouseEvent) => void;
   declare onMouseOver: (event: MouseEvent) => void;
-  declare passiveEncounter: (file: TFile) => void;
   declare wrapMatchesInElement: (element: HTMLElement, rejectSelector: string, styleOptions?: HighlightStyleOptions, excludeKeys?: Set<string> | null) => void;
   declare resolveMatchKey: (value: string) => string;
 
@@ -126,51 +136,61 @@ function createDocumentHighlights(): PropertyDescriptorMap {
     return { text: text.join(""), map };
   }
 
-  wrapPdfFragmentMatches(layer: HTMLElement): void {
-    if (!this._pattern || !this.index.size) return;
+  collectPdfMatches(layer: HTMLElement): PdfCandidate[] {
+    const matcher = this._matcher || null;
+    if ((!matcher && !this._pattern) || !this.index.size) return [];
     const runs = this.pdfTextRuns(layer);
-    if (!runs.length) return;
+    if (!runs.length) return [];
     const streams = runs.map((run) => this.pdfRunStream(run));
     const candidates: PdfCandidate[] = [];
     const nodeOrder = new WeakMap<Text, number>();
-    const regex = new RegExp(this._pattern, "gi");
+    const regex = matcher ? null : new RegExp(this._pattern, "gi");
     let order = 0;
     for (const run of runs) for (const part of run.parts) if (!nodeOrder.has(part.node)) nodeOrder.set(part.node, order++);
 
+    const pushMatch = (stream: PdfStream, start: number, end: number, rawKey: string, accepts: (refs: PdfRef[]) => boolean, droppedHyphen: PdfRef | null) => {
+      const refs = stream.map.slice(start, end).filter((ref): ref is PdfRef => ref !== null);
+      if (!refs.length || !accepts(refs)) return;
+      const key = this.index.has(rawKey) ? rawKey : this.resolveMatchKey(stream.text.slice(start, end));
+      const entry = this.index.get(key);
+      if (!entry) return;
+      const byNode = new Map<Text, PdfSegment>();
+      for (const ref of refs) {
+        const current = byNode.get(ref.node);
+        if (current) { current.start = Math.min(current.start, ref.offset); current.end = Math.max(current.end, ref.offset + 1); }
+        else byNode.set(ref.node, { node: ref.node, start: ref.offset, end: ref.offset + 1 });
+      }
+      if (droppedHyphen && byNode.has(droppedHyphen.node)) {
+        const segment = byNode.get(droppedHyphen.node);
+        segment.end = Math.max(segment.end, droppedHyphen.offset + 1);
+      }
+      const segments = [...byNode.values()].sort((a, b) => (nodeOrder.get(a.node) || 0) - (nodeOrder.get(b.node) || 0));
+      candidates.push({ key, entry, segments, length: end - start });
+    };
+
     const collect = (stream: PdfStream, accepts: (refs: PdfRef[]) => boolean, droppedHyphen: PdfRef | null) => {
+      if (matcher) {
+        for (const match of matcher.findAllMatches(stream.text)) {
+          pushMatch(stream, match.start, match.end, match.key, accepts, droppedHyphen);
+        }
+        return;
+      }
+      if (!regex) return;
       regex.lastIndex = 0;
       let match: RegExpExecArray | null;
       while ((match = regex.exec(stream.text))) {
-        const refs = stream.map.slice(match.index, match.index + match[0].length).filter((ref): ref is PdfRef => ref !== null);
-        if (!refs.length || !accepts(refs)) {
-          if (!match[0].length) regex.lastIndex++;
-          continue;
-        }
-        const key = this.resolveMatchKey(match[0]);
-        const entry = this.index.get(key);
-        if (!entry) continue;
-        const byNode = new Map<Text, PdfSegment>();
-        for (const ref of refs) {
-          const current = byNode.get(ref.node);
-          if (current) { current.start = Math.min(current.start, ref.offset); current.end = Math.max(current.end, ref.offset + 1); }
-          else byNode.set(ref.node, { node: ref.node, start: ref.offset, end: ref.offset + 1 });
-        }
-        if (droppedHyphen && byNode.has(droppedHyphen.node)) {
-          const segment = byNode.get(droppedHyphen.node);
-          segment.end = Math.max(segment.end, droppedHyphen.offset + 1);
-        }
-        const segments = [...byNode.values()].sort((a, b) => (nodeOrder.get(a.node) || 0) - (nodeOrder.get(b.node) || 0));
-        candidates.push({ key, entry, segments, length: match[0].length });
+        pushMatch(stream, match.index, match.index + match[0].length, this.resolveMatchKey(match[0]), accepts, droppedHyphen);
         if (!match[0].length) regex.lastIndex++;
       }
     };
 
-    // 先处理同一视觉行内被多个 span 拆开的词。
+    // 单节点和跨节点统一匹配，读取期间绝不改变 PDF.js 的文本树。
     for (let i = 0; i < runs.length; i++) {
-      collect(streams[i], (refs) => new Set(refs.map((ref) => ref.node)).size > 1, null);
+      collect(streams[i], () => true, null);
     }
 
-    // 再连接真正相邻的上下行。只在同一栏、相邻行距内找下一行，避免双栏串接。
+    // 再连接真正相邻的上下行。利用最大词长裁剪拼接窗口，只扫行缝附近，不重复扫整行。
+    const seamWindow = matcher ? Math.max(8, matcher.maxLength + 4) : 0;
     for (let i = 0; i < runs.length; i++) {
       const current = runs[i];
       let nextIndex = -1, bestScore = Infinity;
@@ -190,10 +210,15 @@ function createDocumentHighlights(): PropertyDescriptorMap {
       const leftNodes = new Set(runs[i].parts.map((part) => part.node));
       const rightNodes = new Set(runs[nextIndex].parts.map((part) => part.node));
       const crossesLines = (refs: PdfRef[]) => refs.some((ref) => leftNodes.has(ref.node)) && refs.some((ref) => rightNodes.has(ref.node));
-      const combine = (leftText: string, leftMap: (PdfRef | null)[], separator: string): PdfStream => ({
-        text: leftText + separator + right.text,
-        map: leftMap.concat(separator ? [null] : [], right.map),
-      });
+      const combine = (leftText: string, leftMap: (PdfRef | null)[], separator: string): PdfStream => {
+        const lSliceStart = seamWindow && leftText.length > seamWindow ? leftText.length - seamWindow : 0;
+        const rSliceEnd = seamWindow && right.text.length > seamWindow ? seamWindow : right.text.length;
+        const lText = lSliceStart ? leftText.slice(lSliceStart) : leftText;
+        const lMap = lSliceStart ? leftMap.slice(lSliceStart) : leftMap;
+        const rText = rSliceEnd < right.text.length ? right.text.slice(0, rSliceEnd) : right.text;
+        const rMap = rSliceEnd < right.text.length ? right.map.slice(0, rSliceEnd) : right.map;
+        return { text: lText + separator + rText, map: lMap.concat(separator ? [null] : [], rMap) };
+      };
       const hyphen = /[-\u00ad\u2010\u2011]$/.test(left.text);
       if (hyphen) {
         const dropped = left.map[left.map.length - 1];
@@ -207,7 +232,7 @@ function createDocumentHighlights(): PropertyDescriptorMap {
       }
     }
 
-    // 同一物理字符只接受最长命中，防止短词覆盖跨行长词；随后从后往前切文本节点。
+    // 同一物理字符只接受最长命中，防止短词覆盖跨行长词。
     candidates.sort((a, b) => b.length - a.length || a.segments[0].start - b.segments[0].start);
     const used = new WeakMap<Text, PdfSegment[]>();
     const accepted: PdfCandidate[] = [];
@@ -225,35 +250,10 @@ function createDocumentHighlights(): PropertyDescriptorMap {
       accepted.push(candidate);
     }
 
-    const rangesByNode = new Map<Text, (PdfSegment & { key: string; entry: LexisEntry })[]>();
-    for (const candidate of accepted) {
-      if (!candidate.entry.inline) this.passiveEncounter(candidate.entry.file);
-      for (const segment of candidate.segments) {
-        const ranges = rangesByNode.get(segment.node) || [];
-        ranges.push({ ...segment, key: candidate.key, entry: candidate.entry });
-        rangesByNode.set(segment.node, ranges);
-      }
-    }
-    const doc = layer.ownerDocument || document;
-    for (const [textNode, ranges] of rangesByNode) {
-      ranges.sort((a, b) => b.start - a.start);
-      for (const range of ranges) {
-        textNode.splitText(range.end);
-        const matched = textNode.splitText(range.start);
-        const span = doc.body.createSpan();
-        span.className = "lexis-hl";
-        span.dataset.lexisKey = range.key;
-        span.setAttribute("style", this.inlineStyleForEntry(range.entry, { pdf: true }));
-        matched.parentNode.replaceChild(span, matched);
-        span.appendChild(matched);
-      }
-    }
+    return accepted;
   }
 
-  // ob 内置 PDF 阅读器 = pdf.js,.textLayer 在主 DOM(无 iframe),文字层文字是透明的、
-  // 仅供选中复制;我们把命中词包成 .lexis-hl(下划线/背景色显式带颜色,所以透明文字上也看得见),
-  // 顺带白嫖现成的 document 级 mouseover/click → 悬浮卡 + 跳转。翻页/缩放时 pdf.js 重建文字层,
-  // 用 MutationObserver 重扫;.lexis-hl 在 rejectSelector 里,重扫不会重复包。
+  // PDF.js 管理文字节点及其绝对定位；Lexis 只读取 Range，单独绘制并按坐标命中。
   setupPdfHighlight(document: Document = this._pdfDocument || this.app.workspace.containerEl.ownerDocument) {
     this.teardownPdfHighlight();
     this._pdfDocument = document;
@@ -262,7 +262,7 @@ function createDocumentHighlights(): PropertyDescriptorMap {
     this._pdfObservedLayers = new WeakSet();
     this._pdfObservedSizes = new WeakMap();
     const MutationObserverConstructor = observerWindow.MutationObserver;
-    if (!this.settings.enablePdfHighlight || !MutationObserverConstructor) return;
+    if (!automaticHighlighting(this.settings) || !this.settings.enablePdfHighlight || !MutationObserverConstructor) return;
     this._pdfPending = new Set();
     const flush = () => {
       this._pdfRaf = 0;
@@ -314,9 +314,13 @@ function createDocumentHighlights(): PropertyDescriptorMap {
       });
     }
     this._pdfObserver = new MutationObserverConstructor((muts: MutationRecord[]) => {
+      if (!document.querySelector(".textLayer") && !muts.some((mu) => mu.type === "childList" && mu.addedNodes.length)) return;
       let geometryChanged = false;
       for (const mu of muts) {
         const targetElement = mu.target.nodeType === 1 ? mu.target as Element : mu.target.parentElement;
+        if (targetElement?.closest('.lexis-pdf-hl-layer')) continue;
+        if (mu.type === 'childList' && [...mu.addedNodes, ...mu.removedNodes].length &&
+            [...mu.addedNodes, ...mu.removedNodes].every((node) => node.nodeType === 1 && (node as Element).classList.contains('lexis-pdf-hl-layer'))) continue;
         if (mu.type === "attributes") {
           if (targetElement?.classList.contains("textLayer")) {
             this.markPdfGeometryChanging(targetElement as HTMLElement);
@@ -324,6 +328,9 @@ function createDocumentHighlights(): PropertyDescriptorMap {
           } else if (targetElement?.matches(".page, .canvasWrapper, canvas")) {
             const page = targetElement.classList.contains("page") ? targetElement : targetElement.closest(".page");
             const layer = page?.querySelector<HTMLElement>(":scope > .textLayer");
+            if (layer) { this.markPdfGeometryChanging(layer); geometryChanged = true; }
+          } else {
+            const layer = targetElement?.closest<HTMLElement>('.textLayer');
             if (layer) { this.markPdfGeometryChanging(layer); geometryChanged = true; }
           }
           continue;
@@ -351,7 +358,7 @@ function createDocumentHighlights(): PropertyDescriptorMap {
       }
       if (geometryChanged) scheduleFlush(220);
     });
-    this._pdfObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
+    this._pdfObserver.observe(document.body, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["style"] });
     // 已打开的 PDF 分帧扫描，插件启动和交互监听不等待整份文档处理完。
     document.querySelectorAll<HTMLElement>(".textLayer").forEach((layer) => this.markPdfGeometryChanging(layer));
     scheduleFlush();
@@ -373,13 +380,12 @@ function createDocumentHighlights(): PropertyDescriptorMap {
     return selectionTouchesLayer(layer, this._pdfWindow?.getSelection() || null);
   }
   scanPdfLayer(layer: HTMLElement): void {
-    if (!this.settings.enablePdfHighlight || !this.settings.enableHighlight) return;
+    if (!this.settings.enablePdfHighlight || !automaticHighlighting(this.settings)) return;
     this.observePdfLayer(layer);
-    // 1. PDF 专属跨片段匹配先抢占长词，再用通用匹配器补单节点命中。
-    this.wrapPdfFragmentMatches(layer);
-    // 2. 在 textLayer 里注入隐形 .lexis-hl(仅事件代理,无视觉样式)
-    this.wrapMatchesInElement(layer, ".lexis-hl,.lexis-popover", { pdf: true });
-    // 3. 建独立高亮 overlay,叠在 Canvas 上、textLayer 下(不沾 textLayer 的 opacity)
+    // PDF.js measures text without view-local typography. Themes that add spacing to the
+    // transparent text layer make proportional Latin text drift away from the canvas.
+    layer.classList.add("lexis-pdf-source-layer");
+    const matches = this.collectPdfMatches(layer);
     const page = layer.parentElement;
     if (!page) return;
     // pdf.js 的 canvas 实际包在 .canvasWrapper 里,插到 canvas 后面会落进那层容器,
@@ -390,50 +396,56 @@ function createDocumentHighlights(): PropertyDescriptorMap {
       hl = page.createDiv({ cls: "lexis-pdf-hl-layer" });
       layer.insertAdjacentElement("beforebegin", hl);
     }
-    const hlBB = layer.getBoundingClientRect();
-    const layerW = layer.offsetWidth || layer.clientWidth || hlBB.width || 1;
-    const layerH = layer.offsetHeight || layer.clientHeight || hlBB.height || 1;
-    const scaleX = hlBB.width ? hlBB.width / layerW : 1;
-    const scaleY = hlBB.height ? hlBB.height / layerH : 1;
     hl.setCssStyles({
       position: "absolute",
-      left: `${layer.offsetLeft}px`,
-      top: `${layer.offsetTop}px`,
-      width: `${layerW}px`,
-      height: `${layerH}px`,
+      inset: "0",
       zIndex: "1",
       pointerEvents: "none",
     });
     hl.empty();
-    // 4. 遍历内联 .lexis-hl,在 overlay 层画出对应荧光笔矩形
-    const spans = layer.querySelectorAll<HTMLElement>(".lexis-hl");
-    for (const s of spans) {
-      const key = s.dataset.lexisKey;
-      if (!key) continue;
-      const entry = this.index.get(key);
-      if (!entry) continue;
-      if (entry.archived || !this.highlightVisibleForEntry(entry)) continue; // 保留 hover 代理，只不画可视高亮
+    // 坐标以实际绘制容器为基准；页面 CSS 缩放不会被重复换算。
+    const hlBB = hl.getBoundingClientRect();
+    const scaleX = hlBB.width / (hl.offsetWidth || hlBB.width || 1);
+    const scaleY = hlBB.height / (hl.offsetHeight || hlBB.height || 1);
+    const items: PdfTarget[] = [];
+    for (const { key, entry, segments } of matches) {
       try {
         const color = this.colorForEntry(entry);
-        const alpha = Math.max(0.04, Math.min(0.75, this.highlightAlphaForEntry(entry) * 0.65));
-        const rects = Array.from(s.getClientRects()).filter((rect) => rect.width && rect.height);
-        for (const rect of rects.length ? rects : [s.getBoundingClientRect()]) {
-          const d = hl.createDiv({ cls: "lexis-pdf-hl" });
-          d.dataset.lexisKey = key;
-          d.setCssStyles({
-            position: "absolute",
-            left: `${(rect.left - hlBB.left) / scaleX}px`,
-            top: `${(rect.top - hlBB.top) / scaleY}px`,
-            width: `${rect.width / scaleX}px`,
-            height: `${rect.height / scaleY}px`,
-            background: this.applyAlpha(color, alpha),
-            borderRadius: "2px",
-            pointerEvents: "auto",
-          });
-          hl.appendChild(d);
+        const styleKind = this.styleKindForEntry(entry);
+        const alphaFactor = styleKind === "background" ? 0.45 : 0.65;
+        const alpha = Math.max(0.04, Math.min(0.75, this.highlightAlphaForEntry(entry) * alphaFactor));
+        const paint = this.applyAlpha(color, alpha);
+        for (const segment of segments) {
+          const source = layer.ownerDocument.createRange();
+          source.setStart(segment.node, segment.start);
+          source.setEnd(segment.node, segment.end);
+          for (const rect of Array.from(source.getClientRects()).filter((rect) => rect.width && rect.height)) {
+            const band = pdfHighlightBand(rect.height, styleKind, source.toString());
+            const left = (rect.left - hlBB.left) / scaleX;
+            const top = (rect.top - hlBB.top) / scaleY;
+            const width = rect.width / scaleX;
+            const height = rect.height / scaleY;
+            const anchor = hl.createDiv({ cls: "lexis-pdf-target" });
+            anchor.dataset.lexisKey = key;
+            anchor.setCssStyles({
+              position: "absolute",
+              left: `${left}px`,
+              top: `${top}px`,
+              width: `${width}px`,
+              height: `${height}px`,
+              pointerEvents: "none",
+            });
+            items.push({ anchor, source, left, top, right: left + width, bottom: top + height });
+            if (!entry.archived && this.highlightVisibleForEntry(entry)) {
+              const d = anchor.createDiv({ cls: `lexis-pdf-hl is-${styleKind}` });
+              d.setCssStyles({ position: 'absolute', left: '0', top: `${band.topOffset / scaleY}px`, width: '100%', height: `${band.height / scaleY}px` });
+              d.style.setProperty("--lexis-pdf-color", paint);
+            }
+          }
         }
       } catch { /* PDF.js may replace page geometry between measurements. */ }
     }
+    setPdfTargets(layer, items, hl);
   }
   teardownPdfHighlight() {
     const document = this._pdfDocument;
@@ -447,6 +459,7 @@ function createDocumentHighlights(): PropertyDescriptorMap {
     this._pdfObservedSizes = null;
     if (document) {
       document.querySelectorAll(".lexis-pdf-hl-layer").forEach((layer) => layer.remove());
+      document.querySelectorAll(".textLayer.lexis-pdf-source-layer").forEach((layer) => layer.classList.remove("lexis-pdf-source-layer"));
       document.querySelectorAll(".textLayer .lexis-hl").forEach((span) => {
         const text = document.createTextNode(span.textContent || "");
         span.parentNode?.replaceChild(text, span);
@@ -455,96 +468,17 @@ function createDocumentHighlights(): PropertyDescriptorMap {
     this._pdfDocument = null;
     this._pdfWindow = null;
   }
-  // 词库/配色变化后,清掉 PDF 里旧高亮再重扫(.lexis-hl 拆回纯文本)
+  // 词库/配色变化只重建独立图层；不得 normalize 或替换 PDF.js 的文本节点。
   rescanPdfLayers() {
     const document = this._pdfDocument || this.app.workspace.containerEl.ownerDocument;
-    document.querySelectorAll(".textLayer .lexis-hl").forEach((span) => {
-      const text = document.createTextNode(span.textContent || "");
-      span.parentNode?.replaceChild(text, span);
-    });
     document.querySelectorAll(".lexis-pdf-hl-layer").forEach((layer) => layer.remove());
-    document.querySelectorAll<HTMLElement>(".textLayer").forEach((layer) => { layer.normalize(); this.markPdfGeometryChanging(layer); });
+    document.querySelectorAll<HTMLElement>(".textLayer").forEach((layer) => this.markPdfGeometryChanging(layer));
     this._pdfScheduleFlush?.();
   }
-
-  // ---------- 第三方 EPUB 阅读器高亮 ----------
-  // EPUB Marginalia 与 ePub Reader 都用 epub.js,章节放在同源 iframe 中。
-  // 主文档的事件/TreeWalker 无法穿透 iframe,所以只对 epub.js 的 iframe 单独注入。
-  isEpubIframe(frame: Element): frame is HTMLIFrameElement {
-    return frame.tagName === "IFRAME" && (
-      frame.hasAttribute("enable-annotation") ||
-      frame.matches?.(".epub-reader-area iframe, .epub-container iframe, .epub-view iframe") ||
-      frame.closest(".epub-reader-area, .epub-container, .epub-view")
-    ) != null;
-  }
-  setupEpubIframeHighlight(document: Document = this._epubHostDocument || this.app.workspace.containerEl.ownerDocument) {
-    this.teardownEpubIframeHighlight();
-    this._epubHostDocument = document;
-    this._epubIframeFrames = new WeakSet();
-    this._epubIframeDocs = new Map();
-    const MutationObserverConstructor = (document.defaultView as ObserverWindow | null)?.MutationObserver || MutationObserver;
-    this._epubIframeObserver = new MutationObserverConstructor((muts) => {
-      for (const mu of muts) for (const node of mu.addedNodes) {
-        if (node.nodeType !== 1) continue;
-        const element = node as Element;
-        if (this.isEpubIframe(element)) this.observeEpubIframe(element);
-        element.querySelectorAll<HTMLIFrameElement>("iframe[enable-annotation], .epub-reader-area iframe, .epub-container iframe, .epub-view iframe").forEach((frame) => this.observeEpubIframe(frame));
-      }
-    });
-    this._epubIframeObserver.observe(document.body, { childList: true, subtree: true });
-    this.rescanEpubIframes();
-  }
-  observeEpubIframe(frame: HTMLIFrameElement): void {
-    if (!this.isEpubIframe(frame)) return;
-    if (!this._epubIframeFrames.has(frame)) {
-      this._epubIframeFrames.add(frame);
-      frame.addEventListener("load", () => this.scanEpubIframe(frame));
-    }
-    this.scanEpubIframe(frame);
-  }
-  scanEpubIframe(frame: HTMLIFrameElement): void {
-    if (!this.settings.enableHighlight || !this.isEpubIframe(frame)) return;
-    let doc: Document | null;
-    try { doc = frame.contentDocument; } catch { return; }
-    if (!doc?.body) return;
-    // 插件重载/配色变化后 iframe 可能还留着旧 span；先拆回文本再按当前索引与实际颜色重建。
-    doc.querySelectorAll(".lexis-hl").forEach((span) => {
-      const textNode = doc.createTextNode(span.textContent || "");
-      span.parentNode?.replaceChild(textNode, span);
-    });
-    doc.body.normalize();
-    this.wrapMatchesInElement(doc.body, "script,style,code,pre,.lexis-hl,.lexis-popover", { external: true });
-    if (this._epubIframeDocs.has(doc)) return;
-    const over = (event: MouseEvent) => this.onMouseOver(event);
-    const out = (event: MouseEvent) => this.onMouseOut(event);
-    const click = (event: MouseEvent) => this.onClick(event);
-    const mouseup = (event: MouseEvent) => this.maybeShowSelPill(event, true);
-    doc.addEventListener("mouseover", over);
-    doc.addEventListener("mouseout", out);
-    doc.addEventListener("click", click);
-    doc.addEventListener("mouseup", mouseup);
-    this._epubIframeDocs.set(doc, { over, out, click, mouseup });
-  }
-  rescanEpubIframes() {
-    const document = this._epubHostDocument || this.app.workspace.containerEl.ownerDocument;
-    document.querySelectorAll<HTMLIFrameElement>("iframe[enable-annotation], .epub-reader-area iframe, .epub-container iframe, .epub-view iframe").forEach((frame) => this.observeEpubIframe(frame));
-  }
-  teardownEpubIframeHighlight() {
-    if (this._epubIframeObserver) { this._epubIframeObserver.disconnect(); this._epubIframeObserver = null; }
-    if (this._epubIframeDocs) {
-      for (const [doc, hooks] of this._epubIframeDocs) {
-        doc.removeEventListener("mouseover", hooks.over); doc.removeEventListener("mouseout", hooks.out); doc.removeEventListener("click", hooks.click); doc.removeEventListener("mouseup", hooks.mouseup);
-      }
-    }
-    this._epubIframeDocs = null;
-    this._epubIframeFrames = null;
-    this._epubHostDocument = null;
-  }
-
 
   }
   const { constructor: _constructor, ...descriptors } = Object.getOwnPropertyDescriptors(DocumentHighlights.prototype);
   return descriptors;
 }
 
-export { createDocumentHighlights, selectionTouchesLayer };
+export { createDocumentHighlights, pdfHighlightBand, selectionTouchesLayer };

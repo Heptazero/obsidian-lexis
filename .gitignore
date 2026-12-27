@@ -5,3 +5,10 @@ data.sync-conflict-*.json
 node_modules/
 pkg/zotero-extension/dist/
 pkg/browser-extension/dist/
+pkg/marginnote-extension/dist/
+pkg/desktop-macos/.build/
+pkg/desktop-macos/dist/
+
+# Local development notes and temporary files
+/HANDOFF.md
+/LOG.md

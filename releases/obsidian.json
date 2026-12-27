@@ -1,0 +1,213 @@
+{
+  "1.18.0": {
+    "title": "Review cards in context and reuse hover previews",
+    "features": [
+      "Press `C` during review to peek at the source note. For an inline card, switch between the paragraph around the question and the whole note.",
+      "Revise or split a question that keeps tripping you up. If you check the source first, you can skip the card without grading it as unaided recall."
+    ],
+    "improvements": [
+      "When another suitable card is available, Lexis separates cloze and reverse cards made from the same line.",
+      "Term matching and source searches reuse indexes. Repeated requests for the same hover card share the rendered preview and embedded images."
+    ]
+  },
+  "1.17.30": {
+    "title": "English controls across reading and review",
+    "improvements": [
+      "Choosing English now translates reader and hover controls, deletion prompts, memory curves, source lists and empty states.",
+      "Lexis also translates the card sections it supplies to the browser extension."
+    ],
+    "upgrade": [
+      "Your notes, dictionary names and saved settings stay unchanged. Use [Lexis Web 1.2.8](https://github.com/Heptazero/obsidian-lexis/releases/tag/browser-v1.2.8) for the matching browser controls."
+    ]
+  },
+  "1.17.29": {
+    "title": "Add terms without selecting text",
+    "features": [
+      "Choose **Add term** in Lexis Home or the command palette. Enter a term and optionally add aliases or a definition. Lexis uses the selected dictionary's template.",
+      "[Lexis Web 1.2.7](https://github.com/Heptazero/obsidian-lexis/releases/tag/browser-v1.2.7) can also add a term from the toolbar and optionally save the current page as its source."
+    ],
+    "fixes": [
+      "Dictionary order now resolves competing matches. Within a dictionary, an entry name takes precedence over an alias.",
+      "Startup continues if Obsidian cannot remove an empty encounter folder after migration. Learning records stay in the configured data folder."
+    ]
+  },
+  "1.17.27": {
+    "title": "Faster startup and literal hashtags in sources",
+    "improvements": [
+      "Lexis waits until you need the review catalog before scanning Markdown files. Concurrent requests share the scan, and later edits update individual files.",
+      "Metadata updates avoid repeated vault-wide dictionary checks and unnecessary catalog writes. This addresses the startup regression in #11."
+    ],
+    "fixes": [
+      "Hashtags in newly captured quotes stay plain text instead of becoming note tags. Formulas, code, URLs, wiki headings and PDF page links keep their meaning."
+    ],
+    "upgrade": [
+      "Update only the Obsidian plugin. The browser extension does not need reinstalling. Existing notes, review history and FSRS state are preserved."
+    ]
+  },
+  "1.17.23": {
+    "title": "EPUB highlights and selection across chapters",
+    "fixes": [
+      "Highlights and the selection toolbar keep working when you change chapters in supported EPUB readers.",
+      "Lexis finds text in nested Annotator frames more reliably and positions popovers closer to the selection on mobile."
+    ]
+  },
+  "1.17.19": {
+    "title": "Mobile installation compatibility",
+    "fixes": [
+      "Lexis can load its settings without relying on a newer settings API. This restores installation on mobile devices using earlier Obsidian builds."
+    ],
+    "upgrade": [
+      "The minimum supported Obsidian version is now 1.8.7, down from 1.13.0."
+    ]
+  },
+  "1.17.16": {
+    "title": "Per-device encounter logs and mobile settings",
+    "features": [
+      "Encounter tracking now uses a shared starting point and daily logs for each device, reducing conflicts when devices sync.",
+      "Confirm or undo a change to the encounter folder. Lexis copies only its own records and merges daily events by ID."
+    ],
+    "improvements": [
+      "On phones, dictionary fields use the available width and switches align on the right. Storage, mobile and highlighting options are grouped together by task.",
+      "Tap a highlight in a mobile PDF reader to open its Lexis card."
+    ],
+    "upgrade": [
+      "This update only changes the Obsidian plugin. Keep your existing browser and Zotero add-ons."
+    ]
+  },
+  "1.17.11": {
+    "title": "Stable reading position and responsive browser cards",
+    "fixes": [
+      "Adding an entry refreshes highlights without moving your place in Markdown Reading view.",
+      "Browser requests no longer wait indefinitely if Markdown or MathJax rendering stalls.",
+      "The FSRS repair from 1.17.10 is included so invalid scheduling data can be recovered."
+    ],
+    "upgrade": [
+      "Chrome and Firefox packages ship separately from the Obsidian plugin."
+    ],
+    "credits": [
+      "Thanks to @sqin for the MathJax timeout fix and Firefox support in #3 and #4."
+    ]
+  },
+  "1.17.6": {
+    "title": "Review the notes linked from a single file",
+    "features": [
+      "Choose a file as a reading list and review its direct links. Include whole notes, flashcards written in those notes, or both.",
+      "For cards with multiple blanks, choose whether to reveal one answer at a time or all at once."
+    ]
+  },
+  "1.16.1": {
+    "title": "A fixed resize handle for hover cards",
+    "fixes": [
+      "The resize handle stays in the corner while you scroll through a long definition. You no longer need to scroll back to resize the card."
+    ]
+  },
+  "1.15.2": {
+    "title": "Obsidian compatibility and desktop bridge checks",
+    "improvements": [
+      "Lexis uses Obsidian's styling APIs and parses HTML and SVG with the built-in document parser.",
+      "The local HTTP bridge loads only in the desktop app."
+    ],
+    "upgrade": [
+      "This version requires Obsidian 1.7.2 or later. If you are still on Obsidian 1.4.0 through 1.7.1, use [Lexis 1.15.1](https://github.com/Heptazero/obsidian-lexis/releases/tag/1.15.1)."
+    ]
+  },
+  "1.15.1": {
+    "title": "TypeScript build for the Obsidian plugin",
+    "improvements": [
+      "The plugin now builds from TypeScript into one mobile-compatible `main.js`. Type checking covers settings, dictionary entries and the local bridge.",
+      "PDF and EPUB readers import their dependencies explicitly instead of relying on the order in which source files load."
+    ],
+    "upgrade": [
+      "Installation and the companion protocol are unchanged. Only contributors building from source need the TypeScript toolchain."
+    ]
+  },
+  "1.14.0": {
+    "title": "Find and revisit terms in PDFs",
+    "features": [
+      "Find occurrences in PDFs with selectable text, preview the surrounding passage and jump to the matching page.",
+      "Choose an occurrence template or show sources in the built-in panel for entries without a template.",
+      "Review one dictionary folder at a time. Internal FSRS properties are hidden by default."
+    ],
+    "improvements": [
+      "Source links keep the `.pdf` extension and omit `.md` for notes.",
+      "Highlights refresh when you add an entry or change its excluded tags. Edit tags individually in settings."
+    ],
+    "upgrade": [
+      "Image-only scans need a searchable text layer. Lexis does not perform OCR."
+    ]
+  },
+  "1.13.1": {
+    "title": "Keep reading after adding a term",
+    "fixes": [
+      "Adding selected text saves the entry without opening the new note. Choose **Open** on an existing entry when you want to navigate away."
+    ],
+    "improvements": [
+      "The selection toolbar remembers the last dictionary you chose. If it is unavailable, the toolbar selects the first dictionary."
+    ],
+    "upgrade": [
+      "The separate option to open a note after adding a term has been removed."
+    ]
+  },
+  "1.11.1": {
+    "title": "Mobile startup and review layout",
+    "fixes": [
+      "Obsidian Mobile can load Lexis again. The plugin now ships its review and memory curve code inside `main.js`."
+    ],
+    "improvements": [
+      "The review screen accounts for the mobile safe area. The memory curve plots estimated retention against dates."
+    ]
+  },
+  "1.6.1": {
+    "title": "Look up terms in external EPUB readers",
+    "features": [
+      "In compatible epub.js readers, Lexis highlights terms when a chapter loads. Hover for a definition or select text to add an entry."
+    ],
+    "upgrade": [
+      "Open books with your EPUB reader. Lexis adds the dictionary tools without taking over the `.epub` file association."
+    ]
+  },
+  "1.5.0": {
+    "title": "Fading highlights and review based on reading activity",
+    "features": [
+      "Highlights fade as FSRS memory stability increases. Set a minimum intensity so familiar terms remain visible.",
+      "Archive entries to stop highlighting and reviewing them, or pin entries to keep them out of retirement suggestions. Lexis Home lets you review older, rarely encountered entries in batches.",
+      "Looking up a term can bring its next review forward without changing its memory parameters."
+    ],
+    "improvements": [
+      "Lexis records lookups, saved sources and visits to entry notes outside the note properties. Passive highlights count once per term per day.",
+      "You can customize the annotation heading. Existing example sections are still recognized."
+    ],
+    "upgrade": [
+      "Reload the companion extension in Chrome after updating it to enable web encounter tracking."
+    ]
+  },
+  "1.1.0": {
+    "title": "Embed a review dashboard in any note",
+    "features": [
+      "Add an empty fenced code block with the language `lexis-home` to show due, new and total counts alongside a review heatmap.",
+      "Open Lexis Home from the heatmap or start a review session directly from the note."
+    ]
+  },
+  "1.0.34": {
+    "title": "Rendered formulas and better PDF alignment",
+    "fixes": [
+      "Cloze prompts and source excerpts now render Markdown emphasis and LaTeX. Browser previews wait for equations to finish rendering.",
+      "PDF highlights line up with the text instead of shifting with the canvas wrapper.",
+      "Adding a selection or saving a source checks the dictionary index for existing entries and aliases before creating a note."
+    ],
+    "upgrade": [
+      "If you also updated the companion extension to 1.0.15, reload it in Chrome to apply the matching styles."
+    ]
+  },
+  "1.0.13": {
+    "title": "A personal dictionary made from Markdown notes",
+    "features": [
+      "Choose a folder of notes as your dictionary. Lexis highlights matching terms while you read and shows the corresponding definitions on hover.",
+      "Find occurrences across notes, explore two-way relationships and review entries with FSRS spaced repetition and an activity heatmap.",
+      "Connect the optional browser extension through a local, token-protected bridge."
+    ],
+    "upgrade": [
+      "For manual installation, copy `main.js`, `manifest.json` and `styles.css` to `<vault>/.obsidian/plugins/lexis/`, then enable Lexis under Community plugins."
+    ]
+  }
+}

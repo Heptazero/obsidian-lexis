@@ -8,6 +8,8 @@ export default defineConfig(
     "dist",
     "pkg/browser-extension",
     "pkg/zotero-extension",
+    "pkg/marginnote-extension",
+    "pkg/desktop-macos",
     "scripts",
     "tests",
     "esbuild.config.mjs",
@@ -26,6 +28,12 @@ export default defineConfig(
         tsconfigRootDir: import.meta.dirname,
         extraFileExtensions: [".json"],
       },
+    },
+  },
+  {
+    files: ["src/**/*.ts"],
+    rules: {
+      "max-lines": ["error", { max: 500, skipBlankLines: false, skipComments: false }],
     },
   },
   ...obsidianmd.configs.recommended,

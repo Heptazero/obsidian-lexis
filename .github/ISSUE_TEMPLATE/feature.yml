@@ -1,0 +1,17 @@
+name: Feature request
+description: Suggest a change to a Lexis workflow.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do, and in which client?
+      description: English and Chinese are welcome. Please use fictional examples instead of private content.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would a better workflow look like?
+      description: A short example is enough. No implementation proposal is needed.
+    validations:
+      required: true

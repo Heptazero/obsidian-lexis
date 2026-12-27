@@ -2,14 +2,28 @@
 
 import * as obsidian from "obsidian";
 import type { App, Component as ObsidianComponent, Editor, MarkdownView, TFile as ObsidianTFile } from "obsidian";
+import { openAliasCombobox, type AliasComboboxController } from "./alias-combobox";
+import { collectAliasTargets } from "./alias-search";
 import type { LexisEntry, LexisSettings } from "./types";
+import { pdfHighlightAt } from "./pdf-highlight-targets";
+import { normalizePillScale, positionSelectionPill } from "./selection-pill-position";
+import { selectionPillActions } from "./selection-pill-order";
+import { canvasHighlightAt } from "./canvas-highlight-target";
+import type { ExcalidrawHighlights } from "./excalidraw-highlights";
+import { manualLookupEnabled } from "./highlight-mode";
+import { finishPopoverEdit } from "./popover-edit-lifecycle";
+import { overlayDocumentFor, readerRectInDocument } from "./reader-frame-geometry";
+import type { ReaderHover } from "./reader-hover";
 
-type AddWordOptions = { openExisting?: boolean };
+type AddWordOptions = {
+  openExisting?: boolean;
+  alias?: string;
+  sentence?: string;
+  sourceFile?: ObsidianTFile | null;
+  page?: number;
+};
 type TranslationVars = Record<string, string | number | boolean>;
-
-interface ReaderInteractionDependencies {
-  openAliasPicker: (app: App, plugin: object, text: string, select: (entry: LexisEntry) => Promise<void>) => void;
-}
+type ManualLookupSource = { file: ObsidianTFile | null; sentence: string; page?: number };
 
 function eventElement(target: EventTarget | null): HTMLElement | null {
   if (!target || typeof target !== "object" || !("nodeType" in target)) return null;
@@ -22,24 +36,34 @@ function closestHighlight(target: EventTarget | null): HTMLElement | null {
   return eventElement(target)?.closest<HTMLElement>(".lexis-hl,.lexis-pdf-hl") || null;
 }
 
-function overlayDocumentFor(element: Element): Document {
-  const sourceDocument = element.ownerDocument;
-  return sourceDocument.defaultView?.frameElement?.ownerDocument || sourceDocument;
+function hasExpandedSelection(element: Element): boolean {
+  const selection = element.ownerDocument.defaultView?.getSelection();
+  return !!selection && !selection.isCollapsed && selection.rangeCount > 0;
 }
 
-function createReaderInteractions({ openAliasPicker }: ReaderInteractionDependencies): PropertyDescriptorMap {
+export function shouldHandleHighlightClick(isMobile: boolean, clickToOpen: boolean | undefined): boolean {
+  return isMobile || clickToOpen !== false;
+}
+
+function createReaderInteractions(): PropertyDescriptorMap {
   class ReaderInteractions {
   declare app: App;
   declare settings: LexisSettings;
   declare index: Map<string, LexisEntry>;
-  declare _hideTimer: number;
-  declare _showTimer: number | null;
-  declare _showTarget: HTMLElement | null;
+  declare readerHover: ReaderHover;
+  declare _excalidrawHighlights: ExcalidrawHighlights;
   declare _popover: HTMLElement | null;
   declare _popoverComp: ObsidianComponent | null;
+  declare _occAbort?: AbortController | null;
   declare _selPill: HTMLElement | null;
+  declare _manualLookupAnchor: HTMLElement | null;
+  declare _manualLookupSource: ManualLookupSource | null;
+  declare _aliasSearch: AliasComboboxController | null;
+  declare _mobileTapStart: { pointerId: number; x: number; y: number; time: number; target: HTMLElement } | null;
+  declare _mobileTapClick: { x: number; y: number; time: number } | null;
   declare addWordFromSelection: (text: string, editor: Editor | null, view: MarkdownView | null, folder?: string, options?: AddWordOptions) => Promise<void>;
   declare attachAlias: (aliasText: string, file: ObsidianTFile) => Promise<void>;
+  declare extractSentence: (content: string, index: number) => string;
   declare dictFolders: () => string[];
   declare normalizeFolder: (folder: string) => string;
   declare openInlineEntry: (entry: LexisEntry, newTab: boolean) => Promise<void>;
@@ -55,56 +79,149 @@ function createReaderInteractions({ openAliasPicker }: ReaderInteractionDependen
       const highlight = closestHighlight(target);
       if (highlight) return highlight;
     }
-    return closestHighlight(event.target);
+    return closestHighlight(event.target)
+      || pdfHighlightAt(event)
+      || canvasHighlightAt(event)
+      || this._excalidrawHighlights?.highlightAt(event)
+      || null;
+  }
+  onMouseMove(event: MouseEvent): void {
+    if (obsidian.Platform.isMobile) return;
+    const target = pdfHighlightAt(event)
+      || canvasHighlightAt(event)
+      || this._excalidrawHighlights?.highlightAt(event)
+      || null;
+    if (!this.readerHover.move(target, !!eventElement(event.target)?.closest('.lexis-popover'))) return;
+    if (target) this.onMouseOver(event);
   }
   onMouseOver(e: MouseEvent): void {
+    if (obsidian.Platform.isMobile) return;
     const t = this.highlightTarget(e);
     if (!t) return;
-    window.clearTimeout(this._hideTimer);
-    if (this._popover?.dataset.lexisKey === t.dataset.lexisKey) return;
-    if (this._showTarget === t) return;
-    window.clearTimeout(this._showTimer);
-    this._showTarget = t;
-    const open = () => {
-      this._showTimer = null;
-      if (this._showTarget === t && t.isConnected) void this.showPopover(t);
-    };
+    if ((e.buttons & 1) || hasExpandedSelection(t)) return;
     const delay = Math.max(0, Number(this.settings.hoverDelayMs) || 0);
-    if (delay) this._showTimer = window.setTimeout(open, delay); else open();
+    this.readerHover.enter(t, delay);
   }
   onMouseOut(e: MouseEvent): void {
+    if (obsidian.Platform.isMobile) return;
     const t = this.highlightTarget(e);
     if (!t) return;
-    if (this._showTarget === t) {
-      window.clearTimeout(this._showTimer);
-      this._showTimer = null;
-      this._showTarget = null;
+    this.readerHover.leave(t);
+  }
+  onPointerDown(e: PointerEvent): void {
+    if (!obsidian.Platform.isMobile || e.pointerType !== "touch") return;
+    if (!e.isPrimary || this._mobileTapStart) { this._mobileTapStart = null; return; }
+    const target = this.highlightTarget(e);
+    this._mobileTapStart = target && !hasExpandedSelection(target)
+      ? { pointerId: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp, target }
+      : null;
+  }
+  onPointerMove(e: PointerEvent): void {
+    const start = this._mobileTapStart;
+    if (start?.pointerId === e.pointerId && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 12) {
+      this._mobileTapStart = null;
     }
-    if (this._popover?.dataset.lexisKey === t.dataset.lexisKey) this.scheduleHide();
+  }
+  onPointerUp(e: PointerEvent): void {
+    const start = this._mobileTapStart;
+    this._mobileTapStart = null;
+    if (!start || e.pointerId !== start.pointerId || e.pointerType !== "touch") return;
+    if (e.timeStamp - start.time > 500 || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 12) return;
+    const target = start.target.isConnected ? start.target : this.highlightTarget(e);
+    if (!target || hasExpandedSelection(target) || !this.index.has(target.dataset.lexisKey)) return;
+    this._mobileTapClick = { x: e.clientX, y: e.clientY, time: Date.now() };
+    e.preventDefault();
+    e.stopPropagation();
+    this.activateHighlight(target, false);
+  }
+  onPointerCancel(): void {
+    this._mobileTapStart = null;
+  }
+  activateHighlight(target: HTMLElement, newTab: boolean): void {
+    const entry = this.index.get(target.dataset.lexisKey);
+    if (!entry) return;
+    if (obsidian.Platform.isMobile && this.settings.mobileTapAction !== "open") {
+      void this.showPopover(target);
+    } else if (entry.inline) {
+      void this.openInlineEntry(entry, newTab);
+    } else {
+      void this.app.workspace.getLeaf(newTab ? "tab" : false).openFile(entry.file);
+      this.removePopover();
+    }
+  }
+  showManualLookup(key: string, rect: Pick<DOMRect, "left" | "top" | "width" | "height">, overlayDoc: Document, source: ManualLookupSource): boolean {
+    if (!this.index.has(key)) return false;
+    this.removeSelPill();
+    this.removePopover();
+    const anchor = overlayDoc.body.createDiv({ cls: "lexis-manual-lookup-anchor" });
+    anchor.dataset.lexisKey = key;
+    anchor.setCssStyles({ left: `${rect.left}px`, top: `${rect.top}px`, width: `${Math.max(1, rect.width)}px`, height: `${Math.max(1, rect.height)}px` });
+    void this.showPopover(anchor);
+    this._manualLookupAnchor = anchor;
+    this._manualLookupSource = source;
+    return true;
+  }
+  manualLookupFromClick(event: MouseEvent): boolean {
+    if (!manualLookupEnabled(this.settings) || event.detail < 2) return false;
+    const target = eventElement(event.target);
+    if (!target || target.closest(".lexis-popover,.lexis-sel-pill,code,pre,a,input,textarea,[contenteditable=true]")) return false;
+    if (!target.closest(".markdown-reading-view,.markdown-preview-view")) return false;
+    const sourceDoc = target.ownerDocument;
+    const selection = sourceDoc.defaultView?.getSelection();
+    if (!selection || selection.isCollapsed || selection.rangeCount < 1) return false;
+    const text = selection.toString().trim();
+    if (!text || text.length > 60 || /[\n\r]/.test(text)) return false;
+    const key = this.resolveIndexKey(text);
+    if (!this.index.has(key)) return false;
+    const range = selection.getRangeAt(0);
+    const rect = range.getBoundingClientRect();
+    if (!rect.width && !rect.height) return false;
+    const node = selection.anchorNode;
+    const sentence = node ? this.extractSentence(node.textContent || "", selection.anchorOffset || 0) : text;
+    const page = Number(target.closest("[data-page-number]")?.getAttribute("data-page-number")) || undefined;
+    return this.showManualLookup(key, rect, sourceDoc, { file: this.app.workspace.getActiveFile(), sentence, page });
   }
   onClick(e: MouseEvent): void {
+    if (!obsidian.Platform.isMobile && this.manualLookupFromClick(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    const recentTap = this._mobileTapClick;
+    if (recentTap && Date.now() - recentTap.time < 700
+      && Math.hypot(e.clientX - recentTap.x, e.clientY - recentTap.y) < 20
+      && !eventElement(e.target)?.closest(".lexis-popover")) {
+      this._mobileTapClick = null;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     const t = this.highlightTarget(e);
     if (t) {
-      const entry = this.index.get(t.dataset.lexisKey);
-      if (entry) {
+      if (hasExpandedSelection(t)) return;
+      if (this.index.has(t.dataset.lexisKey)) {
+        if (!shouldHandleHighlightClick(obsidian.Platform.isMobile, this.settings.clickHighlightToOpen)) return;
         e.preventDefault();
-        if (entry.inline) void this.openInlineEntry(entry, e.ctrlKey || e.metaKey);
-        else { void this.app.workspace.getLeaf(e.ctrlKey || e.metaKey ? "tab" : false).openFile(entry.file); this.removePopover(); }
+        this.activateHighlight(t, e.ctrlKey || e.metaKey);
       }
     } else if (this._popover && !this._popover.contains(eventElement(e.target))) this.removePopover();
   }
   scheduleHide() {
-    window.clearTimeout(this._hideTimer);
-    this._hideTimer = window.setTimeout(() => {
-      if (this._popover?.dataset.lexisResizing !== "1") this.removePopover();
-    }, 220);
+    this.readerHover.scheduleHide();
   }
   removePopover() {
-    window.clearTimeout(this._showTimer);
-    this._showTimer = null;
-    this._showTarget = null;
+    const editing = this._popover;
+    if (editing?.dataset.lexisEditing === "1") {
+      void finishPopoverEdit(editing).then((saved) => { if (saved && this._popover === editing) this.removePopover(); });
+      return;
+    }
+    this.readerHover.cancelOpen();
+    this.readerHover.keepOpen();
+    if (this._occAbort) { this._occAbort.abort(); this._occAbort = null; }
     if (this._popoverComp) { this._popoverComp.unload(); this._popoverComp = null; }
     if (this._popover) { this._popover.remove(); this._popover = null; }
+    if (this._manualLookupAnchor) { this._manualLookupAnchor.remove(); this._manualLookupAnchor = null; }
+    this._manualLookupSource = null;
   }
   attachPopoverResize(popover: HTMLElement, target: HTMLElement): void {
     const hostWindow = popover.ownerDocument.defaultView || window;
@@ -117,7 +234,7 @@ function createReaderInteractions({ openAliasPicker }: ReaderInteractionDependen
       if (event.button !== 0) return;
       event.preventDefault();
       event.stopPropagation();
-      window.clearTimeout(this._hideTimer);
+      this.readerHover.keepOpen();
       const start = popover.getBoundingClientRect();
       const startHeight = popover.style.height;
       const startMaxHeight = popover.style.maxHeight;
@@ -156,8 +273,12 @@ function createReaderInteractions({ openAliasPicker }: ReaderInteractionDependen
     });
   }
   // ---------- 划词添加药丸(普通笔记,阅读/编辑两种模式) ----------
-  removeSelPill() { if (this._selPill) { this._selPill.remove(); this._selPill = null; } }
-  maybeShowSelPill(e: MouseEvent, fromEpubIframe = false): void {
+  removeSelPill() {
+    this._aliasSearch?.close();
+    this._aliasSearch = null;
+    if (this._selPill) { this._selPill.remove(); this._selPill = null; }
+  }
+  maybeShowSelPill(e: Pick<MouseEvent, "target">, fromEpubIframe = false): void {
     if (!this.settings.selectionPill) return;
     const tgt = eventElement(e.target);
     // 点到自己的 UI(药丸/悬浮卡/菜单)不处理,避免抢选区
@@ -175,18 +296,28 @@ function createReaderInteractions({ openAliasPicker }: ReaderInteractionDependen
     if (!host || (!fromEpubIframe && !host.closest(".markdown-source-view, .markdown-reading-view, .markdown-preview-view, .pdf-viewer, .pdf-container, .pdf-embed, .textLayer"))) { this.removeSelPill(); return; }
     let rect: Pick<DOMRect, "left" | "right" | "top" | "bottom" | "width" | "height">; try { rect = sel.getRangeAt(0).getBoundingClientRect(); } catch { return; }
     if (!rect || (!rect.width && !rect.height)) { this.removeSelPill(); return; }
-    if (sourceWin.frameElement && sourceWin.frameElement.ownerDocument === overlayDoc) {
-      const frameRect = sourceWin.frameElement.getBoundingClientRect();
-      rect = { left: rect.left + frameRect.left, right: rect.right + frameRect.left, top: rect.top + frameRect.top, bottom: rect.bottom + frameRect.top, width: rect.width, height: rect.height };
-    }
+    rect = readerRectInDocument(rect, sourceDoc, overlayDoc);
     this.removeSelPill();
     const known = this.index.has(this.resolveIndexKey(text));
+    const selectedSourceFile = this.app.workspace.getActiveFile();
+    const selectedSentence = (() => {
+      const selectedNode = sel?.anchorNode;
+      if (!selectedNode) return "";
+      return this.extractSentence(selectedNode.textContent || "", sel?.anchorOffset || 0);
+    })();
+    const selectedPage = Number(host.closest("[data-page-number]")?.getAttribute("data-page-number")) || 0;
     const pill = overlayDoc.body.createDiv({ cls: "lexis-sel-pill" });
+    pill.style.setProperty("--lexis-pill-scale", String(normalizePillScale(this.settings.selectionPillScale)));
     // 阻止 mousedown 收起选区/夺焦(事件冒泡到 pill 即可覆盖子按钮)
     pill.addEventListener("mousedown", (ev) => ev.preventDefault());
     if (known) {
-      const b = pill.createSpan({ cls: "lexis-sel-pill-btn", text: `📖 ${this.t("selection.openExisting")}` });
-      b.addEventListener("click", (ev) => { ev.preventDefault(); ev.stopPropagation(); void this.addFromPill(text, undefined, { openExisting: true }); });
+      const manual = manualLookupEnabled(this.settings);
+      const b = pill.createSpan({ cls: "lexis-sel-pill-btn", text: `📖 ${this.t(manual ? "selection.lookupExisting" : "selection.openExisting")}` });
+      b.addEventListener("click", (ev) => {
+        ev.preventDefault(); ev.stopPropagation();
+        if (manual) this.showManualLookup(this.resolveIndexKey(text), rect, overlayDoc, { file: selectedSourceFile, sentence: selectedSentence, page: selectedPage || undefined });
+        else void this.addFromPill(text, undefined, { openExisting: true });
+      });
     } else {
       const dicts = this.dictFolders();
       let selectedFolder = this.preferredSelectionFolder();
@@ -198,15 +329,17 @@ function createReaderInteractions({ openAliasPicker }: ReaderInteractionDependen
         ev.preventDefault(); ev.stopPropagation();
         void this.addFromPill(text, selectedFolder);
       });
+      let folderB: HTMLElement | null = null;
       if (dicts.length > 1) {
-        const folderB = pill.createSpan({ cls: "lexis-sel-pill-btn lexis-sel-pill-folder", text: `📁 ${folderLabel(selectedFolder)}` });
+        folderB = pill.createSpan({ cls: "lexis-sel-pill-btn lexis-sel-pill-folder", text: folderLabel(selectedFolder) });
         folderB.setAttribute("title", this.t("selection.chooseDictionary"));
+        folderB.setAttribute("aria-label", this.t("selection.chooseDictionary"));
         folderB.addEventListener("click", (ev) => {
           ev.preventDefault(); ev.stopPropagation();
           const menu = new obsidian.Menu();
           for (const f of dicts) menu.addItem((it) => it.setTitle(f || this.t("common.root")).setIcon(f === selectedFolder ? "check" : "folder").onClick(() => {
             selectedFolder = f;
-            folderB.setText(`📁 ${folderLabel(f)}`);
+            folderB?.setText(folderLabel(f));
             void this.rememberSelectionFolder(f);
           }));
           menu.showAtPosition({ x: ev.clientX, y: ev.clientY });
@@ -218,13 +351,39 @@ function createReaderInteractions({ openAliasPicker }: ReaderInteractionDependen
       aliasB.setAttribute("aria-label", this.t("selection.alias"));
       aliasB.addEventListener("click", (ev) => {
         ev.preventDefault(); ev.stopPropagation();
-        this.removeSelPill();
-        openAliasPicker(this.app, this, text, (entry) => this.attachAlias(text, entry.file));
+        this._aliasSearch?.close();
+        this._aliasSearch = openAliasCombobox({
+          document: overlayDoc,
+          anchor: pill,
+          targets: collectAliasTargets(this.index),
+          initialValue: text,
+          placeholder: this.t("selection.aliasSearch"),
+          createLabel: this.t("selection.aliasCreate"),
+          existingLabel: (target) => this.t("selection.aliasExisting", { word: target.title }),
+          emptyText: this.t("selection.aliasNoResults"),
+          onCreate: (targetText) => {
+            this.removeSelPill();
+            void this.addWordFromSelection(targetText, null, null, selectedFolder, {
+              alias: text,
+              sentence: selectedSentence,
+              sourceFile: selectedSourceFile,
+              page: selectedPage,
+            });
+          },
+          onPick: (target) => { this.removeSelPill(); void this.attachAlias(text, target.file); },
+          onClose: () => { this._aliasSearch = null; },
+        });
       });
+      const actions = { add: addB, dictionary: folderB, alias: aliasB };
+      for (const action of selectionPillActions(this.settings.selectionPillOrder)) {
+        const element = actions[action];
+        if (element) pill.appendChild(element);
+      }
     }
-    // 定位:选区下方略偏左;贴边时夹回视口
-    const top = Math.min(rect.bottom + 6, overlayWin.innerHeight - 36);
-    const left = Math.max(6, Math.min(rect.left, overlayWin.innerWidth - pill.offsetWidth - 6));
+    const { top, left } = positionSelectionPill(rect,
+      { width: pill.offsetWidth, height: pill.offsetHeight },
+      { width: overlayWin.innerWidth, height: overlayWin.innerHeight },
+      { x: this.settings.selectionPillOffsetX ?? 0, y: this.settings.selectionPillOffsetY ?? 0 });
     pill.setCssStyles({ top: top + "px", left: left + "px" });
     this._selPill = pill;
   }
@@ -252,4 +411,4 @@ function createReaderInteractions({ openAliasPicker }: ReaderInteractionDependen
   return descriptors;
 }
 
-export { createReaderInteractions, overlayDocumentFor };
+export { createReaderInteractions, overlayDocumentFor, hasExpandedSelection };
