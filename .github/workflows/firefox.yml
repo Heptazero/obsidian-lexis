@@ -4,6 +4,11 @@ on:
   push:
     tags: ['browser-v*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing browser-vX.Y.Z tag to resume from main
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -14,13 +19,17 @@ concurrency:
 
 jobs:
   release:
-    if: github.repository == 'Heptazero/obsidian-lexis' && startsWith(github.ref, 'refs/tags/browser-v')
+    if: >-
+      github.repository == 'Heptazero/obsidian-lexis' &&
+      ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/browser-v')) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 50
     permissions:
       contents: write
     env:
       AMO_DIR: pkg/browser-extension/dist/amo
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -32,18 +41,21 @@ jobs:
       - name: Check tag and build the exact review sources
         run: |
           git merge-base --is-ancestor HEAD origin/main
-          node scripts/release-notes.mjs "$GITHUB_REF_NAME"
+          [[ "$RELEASE_TAG" =~ ^browser-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor "refs/tags/$RELEASE_TAG" HEAD
+          git diff --exit-code "refs/tags/$RELEASE_TAG" HEAD -- pkg/browser-extension ':!pkg/browser-extension/scripts/firefox-release.mjs' src/curve-controls.ts src/term-matcher.ts src/selection-pill-position.ts
+          node scripts/release-notes.mjs "$RELEASE_TAG"
           npm ci --ignore-scripts
           node --test tests/browser-packaging.test.mjs tests/firefox-release.test.mjs tests/release-notes.test.mjs
-          sh pkg/browser-extension/scripts/build.sh --firefox-release "$GITHUB_REF_NAME"
+          sh pkg/browser-extension/scripts/build.sh --firefox-release "$RELEASE_TAG"
           mkdir "$AMO_DIR/signed"
       - name: Resume an existing release without signing the same version twice
         id: resume
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release download "$GITHUB_REF_NAME" -p "lexis-web-firefox-${GITHUB_REF_NAME#browser-v}.xpi" -D "$AMO_DIR/signed"
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release download "$RELEASE_TAG" -p "lexis-web-firefox-${RELEASE_TAG#browser-v}.xpi" -D "$AMO_DIR/signed"
             echo "exists=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Install Mozilla tooling and lint in self-hosted mode
@@ -63,18 +75,18 @@ jobs:
             --source-dir "$AMO_DIR/source/build" --upload-source-code "$AMO_DIR/source.zip" \
             --artifacts-dir "$AMO_DIR/signed"
       - name: Compare signed payload with the reviewed build
-        run: node pkg/browser-extension/scripts/firefox-release.mjs verify "$GITHUB_REF_NAME"
+        run: node pkg/browser-extension/scripts/firefox-release.mjs verify "$RELEASE_TAG"
       - name: Publish signed XPI without changing the Obsidian latest release
         if: steps.resume.outputs.exists != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" --publish "$AMO_DIR/lexis-web-firefox-${GITHUB_REF_NAME#browser-v}.xpi"
+        run: node scripts/release-notes.mjs "$RELEASE_TAG" --publish "$AMO_DIR/lexis-web-firefox-${RELEASE_TAG#browser-v}.xpi"
       - name: Verify the published bytes before advancing the update feed
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          asset="lexis-web-firefox-${GITHUB_REF_NAME#browser-v}.xpi"
-          gh release download "$GITHUB_REF_NAME" -p "$asset" -D "$RUNNER_TEMP"
+          asset="lexis-web-firefox-${RELEASE_TAG#browser-v}.xpi"
+          gh release download "$RELEASE_TAG" -p "$asset" -D "$RUNNER_TEMP"
           cmp "$AMO_DIR/$asset" "$RUNNER_TEMP/$asset"
           gitdir="$RUNNER_TEMP/feed"
           git init -q -b firefox-updates "$gitdir"
@@ -82,12 +94,12 @@ jobs:
           if git show-ref --verify --quiet refs/remotes/origin/firefox-updates; then
             git -C "$gitdir" fetch origin firefox-updates
             git -C "$gitdir" merge --ff-only FETCH_HEAD
-            node pkg/browser-extension/scripts/firefox-release.mjs check-feed "$GITHUB_REF_NAME" "$gitdir/updates.json"
+            node pkg/browser-extension/scripts/firefox-release.mjs check-feed "$RELEASE_TAG" "$gitdir/updates.json"
           fi
           cp "$AMO_DIR/updates.json" "$gitdir/updates.json"
           cd "$gitdir"
           git add updates.json
           if git diff --cached --quiet; then exit 0; fi
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -m "chore(firefox): update feed for $GITHUB_REF_NAME"
+            commit -m "chore(firefox): update feed for $RELEASE_TAG"
           git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD:refs/heads/firefox-updates

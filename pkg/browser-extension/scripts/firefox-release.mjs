@@ -83,7 +83,11 @@ export function checkPackage(xpi, build, manifest) {
   assert.deepEqual(payload.sort(), expected.sort());
   assert.deepEqual(JSON.parse(readFileSync(join(build, "manifest.json"))), manifest);
   for (const file of expected) {
-    assert(exec("unzip", ["-p", xpi, file]).equals(readFileSync(join(build, file))), "Payload mismatch: " + file);
+    const actual = exec("unzip", ["-p", xpi, file]);
+    const original = readFileSync(join(build, file));
+    // AMO can drop the manifest's final LF when it signs the archive.
+    if (file === "manifest.json" && original.at(-1) === 10 && actual.equals(original.subarray(0, -1))) continue;
+    assert(actual.equals(original), "Payload mismatch: " + file);
   }
 }
 

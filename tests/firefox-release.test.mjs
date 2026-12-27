@@ -53,6 +53,8 @@ test("reject unsigned files or a different build before publishing", t => {
   for (const name of ["mozilla.rsa", "mozilla.sf", "manifest.mf"]) writeFileSync(join(dir, "META-INF", name), "fixture");
   execFileSync("zip", ["-qr", archive, "META-INF"], { cwd: dir });
   checkPackage(archive, build, manifest);
+  writeFileSync(file, JSON.stringify(manifest) + "\n");
+  checkPackage(archive, build, manifest);
   writeFileSync(file, JSON.stringify(manifest, null, 2));
   assert.throws(() => checkPackage(archive, build, manifest), /Payload mismatch/);
 });
