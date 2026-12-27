@@ -1,0 +1,63 @@
+{
+  "addons": {
+    "lexis-zotero@heptazero.local": {
+      "updates": [
+        {
+          "version": "0.1.18",
+          "update_link": "https://github.com/Heptazero/obsidian-lexis/releases/download/zotero-v0.1.18/lexis-zotero-0.1.18.xpi",
+          "update_hash": "sha256:9314cd7f37462283d73ad5c9bd4b2bb35c13479b6201ef1b484e96044865164e",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "9.0",
+              "strict_max_version": "9.*"
+            }
+          }
+        },
+        {
+          "version": "0.1.22",
+          "update_link": "https://github.com/Heptazero/obsidian-lexis/releases/download/zotero-v0.1.22/lexis-zotero-0.1.22.xpi",
+          "update_hash": "sha256:0278b334fcdc861b60850149744b5889fd30dd95ffeb600676f02886cd8c19b0",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "9.0",
+              "strict_max_version": "9.*"
+            }
+          }
+        },
+        {
+          "version": "0.1.23",
+          "update_link": "https://github.com/Heptazero/obsidian-lexis/releases/download/zotero-v0.1.23/lexis-zotero-0.1.23.xpi",
+          "update_hash": "sha256:04806acc9e109300e2fe145ee0ac9b98ed5ca6b3392e91afff1d87cdd2b2851f",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "9.0",
+              "strict_max_version": "9.*"
+            }
+          }
+        },
+        {
+          "version": "0.1.24",
+          "update_link": "https://github.com/Heptazero/obsidian-lexis/releases/download/zotero-v0.1.24/lexis-zotero-0.1.24.xpi",
+          "update_hash": "sha256:cc5a50a84c2dfe41d590d64960dc0039ce5524acfd3b00cf0640a9d124f05636",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "9.0",
+              "strict_max_version": "9.*"
+            }
+          }
+        },
+        {
+          "version": "0.1.25",
+          "update_link": "https://github.com/Heptazero/obsidian-lexis/releases/download/zotero-v0.1.25/lexis-zotero-0.1.25.xpi",
+          "update_hash": "sha256:adbea529070a951c19fb2911aa3bf3bd46e7f5f4e3f9279d212ef7d7aa96e66a",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "9.0",
+              "strict_max_version": "9.*"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

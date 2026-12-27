@@ -1,0 +1,110 @@
+/* 页面层只保留高亮、划词药丸和提示；悬浮卡样式在 Shadow DOM 的 popover.css。 */
+:root { --lexis-web-color: #7c5cff; }
+
+.lexis-web-hl {
+  cursor: help;
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: var(--lexis-web-color);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+[data-lexis-style="underline"] .lexis-web-hl { text-decoration-style: solid; }
+[data-lexis-style="background"] .lexis-web-hl {
+  padding: 0 1px;
+  border-radius: 3px;
+  background-color: color-mix(in srgb, var(--lexis-web-color) 22%, transparent);
+  text-decoration: none;
+}
+
+.lexis-web-selbtn {
+  position: absolute;
+  z-index: 2147483647;
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--lexis-web-color);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .28);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lexis-web-selbtn:hover { filter: brightness(1.08); }
+.lexis-web-selbtn:disabled { opacity: .6; }
+
+.lexis-web-selpill {
+  position: absolute;
+  z-index: 2147483647;
+  display: inline-flex;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--lexis-web-color);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .28);
+}
+.lexis-web-selbtn-pill {
+  padding: 4px 9px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lexis-web-selbtn-pill:first-child { border-right: 1px solid rgba(255, 255, 255, .25); }
+.lexis-web-selbtn-pill:hover { background: rgba(255, 255, 255, .12); }
+.lexis-web-selbtn-pill:disabled { opacity: .6; cursor: default; }
+.lexis-web-selinput {
+  min-width: 80px;
+  padding: 4px 6px;
+  border: 0;
+  outline: 0;
+  background: rgba(0, 0, 0, .18);
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+.lexis-web-selinput::placeholder { color: rgba(255, 255, 255, .45); }
+.lexis-web-selfolder { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.lexis-web-folderlist {
+  position: absolute;
+  z-index: 2147483647;
+  display: flex;
+  flex-direction: column;
+  min-width: 120px;
+  max-height: 220px;
+  padding: 4px;
+  overflow-y: auto;
+  border-radius: 8px;
+  background: #2a2a30;
+  color: #e6e6e6;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .35);
+}
+.lexis-web-folderitem { padding: 5px 8px; border-radius: 5px; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.lexis-web-folderitem:hover { background: rgba(255, 255, 255, .12); }
+.lexis-web-folderitem.sel {
+  background: color-mix(in srgb, var(--lexis-web-color) 40%, transparent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.lexis-web-toast {
+  position: fixed;
+  z-index: 2147483647;
+  bottom: 32px;
+  left: 50%;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: #2ea043;
+  color: #fff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .3);
+  font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+  opacity: 1;
+  transform: translateX(-50%);
+  transition: opacity .3s;
+}
+.lexis-web-toast.err { background: #e5534b; }
