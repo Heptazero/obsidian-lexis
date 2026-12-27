@@ -1,8 +1,27 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const extensionRoot = "pkg/browser-extension";
+
+test("toolbar and extension icons use the shared vector or its current RGBA renders", async () => {
+  const logo = await readFile("pkg/zotero-extension/icons/lexis.svg");
+  const stamp = "lexis-svg:" + createHash("sha256").update(logo).digest("hex");
+  const firefox = JSON.parse(await readFile(`${extensionRoot}/manifest.firefox.json`, "utf8"));
+  for (const icons of [firefox.icons, firefox.action.default_icon]) {
+    assert.deepEqual([...new Set(Object.values(icons))], ["icons/lexis.svg"]);
+  }
+  const chrome = JSON.parse(await readFile(`${extensionRoot}/manifest.json`, "utf8"));
+  for (const [size, path] of Object.entries(chrome.action.default_icon)) assert.equal(path, chrome.icons[size]);
+  for (const [size, path] of Object.entries(chrome.icons)) {
+    const png = await readFile(`${extensionRoot}/${path}`);
+    assert.equal(png.readUInt32BE(16), Number(size));
+    assert.equal(png.readUInt32BE(20), Number(size));
+    assert.equal(png[25], 6, "expected RGBA: " + path);
+    assert.ok(png.includes(stamp), "regenerate " + path + " with build-icons.mjs");
+  }
+});
 
 test("keeps Chrome and Firefox packages on one version", async () => {
   const chromeManifest = JSON.parse(await readFile(`${extensionRoot}/manifest.json`, "utf8"));

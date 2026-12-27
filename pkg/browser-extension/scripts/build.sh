@@ -13,6 +13,8 @@ if [ "${1:-}" = "--firefox-release" ]; then
   exec node "$SCRIPT_DIR/firefox-release.mjs" prepare "${2:?Expected browser-vX.Y.Z}" $SHARED_FILES
 fi
 
+node "$SCRIPT_DIR/build-icons.mjs"
+
 if [ "${1:-}" = "--update-unpacked" ]; then
   CHROME_DIR=${2:-}
   case "$CHROME_DIR" in
@@ -65,9 +67,9 @@ echo "$OUTPUT"
 FIREFOX_DIR="$DIST_DIR/firefox"
 OUTPUT="$DIST_DIR/lexis-web-firefox-$VERSION.zip"
 rm -rf "$FIREFOX_DIR" "$OUTPUT"
-mkdir -p "$FIREFOX_DIR"
+mkdir -p "$FIREFOX_DIR/icons"
 cp $SHARED_FILES "$FIREFOX_DIR/"
-cp -R icons "$FIREFOX_DIR/"
+cp "$EXT_DIR/../zotero-extension/icons/lexis.svg" "$FIREFOX_DIR/icons/"
 sed "s/\"version\": \"[^\"]*\"/\"version\": \"$VERSION\"/" \
   "$EXT_DIR/manifest.firefox.json" > "$FIREFOX_DIR/manifest.json"
 cd "$FIREFOX_DIR"

@@ -1,4 +1,14 @@
 {
+  "browser-v1.2.12": {
+    "title": "Transparent toolbar icons",
+    "fixes": [
+      "Removed the white corners around the Lexis icon on dark and tinted toolbars. Firefox and Zen now use the vector logo directly. Chrome, Edge and Safari use transparent icons rendered from the same logo."
+    ],
+    "upgrade": [
+      "Firefox and Zen: signed 1.2.11 installs can update automatically. For a first install or an older signed version, open the signed XPI in the browser.",
+      "Chrome and Edge: extract the regular ZIP into your existing extension folder and reload Lexis Web. Safari: load the Safari ZIP as a temporary extension."
+    ]
+  },
   "browser-v1.2.11": {
     "title": "Signed installs and automatic updates for Firefox and Zen",
     "features": [

@@ -43,7 +43,7 @@ jobs:
           git merge-base --is-ancestor HEAD origin/main
           [[ "$RELEASE_TAG" =~ ^browser-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           git merge-base --is-ancestor "refs/tags/$RELEASE_TAG" HEAD
-          git diff --exit-code "refs/tags/$RELEASE_TAG" HEAD -- pkg/browser-extension ':!pkg/browser-extension/scripts/firefox-release.mjs' src/curve-controls.ts src/term-matcher.ts src/selection-pill-position.ts
+          git diff --exit-code "refs/tags/$RELEASE_TAG" HEAD -- pkg/browser-extension ':!pkg/browser-extension/scripts/firefox-release.mjs' pkg/zotero-extension/icons/lexis.svg src/curve-controls.ts src/term-matcher.ts src/selection-pill-position.ts
           node scripts/release-notes.mjs "$RELEASE_TAG"
           npm ci --ignore-scripts
           node --test tests/browser-packaging.test.mjs tests/firefox-release.test.mjs tests/release-notes.test.mjs

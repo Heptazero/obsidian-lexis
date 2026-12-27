@@ -1,23 +1,24 @@
 {
   "manifest_version": 3,
   "name": "Lexis Web",
-  "version": "1.2.11",
+  "version": "1.2.12",
   "description": "Highlight your Obsidian Lexis entries on the web, open notes on hover, and send selections back over a local-only bridge.",
   "permissions": ["storage"],
   "optional_host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
   "icons": {
-    "16": "icons/16.png",
-    "32": "icons/32.png",
-    "48": "icons/48.png",
-    "128": "icons/128.png"
+    "16": "icons/lexis.svg",
+    "32": "icons/lexis.svg",
+    "48": "icons/lexis.svg",
+    "96": "icons/lexis.svg",
+    "128": "icons/lexis.svg"
   },
   "action": {
     "default_popup": "popup.html",
     "default_title": "Lexis Web",
     "default_icon": {
-      "16": "icons/16.png",
-      "32": "icons/32.png",
-      "48": "icons/48.png"
+      "16": "icons/lexis.svg",
+      "32": "icons/lexis.svg",
+      "48": "icons/lexis.svg"
     }
   },
   "background": {

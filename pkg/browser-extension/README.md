@@ -74,6 +74,10 @@ Safari 26+ → 设置 → 高级 → 显示网页开发者功能 → 开发者 �
 - 其他组件可以用 `data-lexis-ignore` 明确禁止扫描。封闭的 Shadow DOM、浏览器内部页面和其他扩展的独立页面不在此范围内。
 - 划词出处保留公式源码：读取 KaTeX 的 TeX annotation、MathJax v2 源码脚本，以及 MathJax 已排版的 MathItem；输出 `$…$` 或 `$$…$$`，不重排网页、不改选区。MathJax 的页面适配只读取源码，没有令牌、词库数据或网络请求。页面主环境适配需要 Chrome 111+ / Firefox 128+；旧浏览器仍可读取 DOM 中保留的源码。图片公式不做 OCR，缺少原始 TeX 时不会猜公式。
 
+## 图标
+
+只维护 [Lexis 矢量图标](../zotero-extension/icons/lexis.svg)。Firefox / Zen 直接打包 SVG；Chrome、Edge 和 Safari 使用由它生成的透明 PNG。修改 SVG 后，安装 ImageMagick 7 并运行 `node pkg/browser-extension/scripts/build-icons.mjs`，将更新的 PNG 一并提交。常规打包会自动检查图标，PNG 已同步时不需要 ImageMagick。
+
 ## 验证
 
 在仓库根目录运行 `npm test`、`npm run test:browser-shadow`、`npm run test:browser-math` 和 `npm run test:browser-pill-position`。浏览器测试使用隔离的 Chrome 测试页，不代替真实扩展验收；公式测试把页面和内容脚本放在不同环境，检查源码、顺序、换行及原选区不变。位置测试检查保存、恢复、重置、拖动取消、日夜窄面板与网页实时移位。

@@ -39,8 +39,9 @@ function prepare(manifest, files, dir) {
   mkdirSync(join(extension, "icons"), { recursive: true });
   mkdirSync(join(src, "src"));
   writeFileSync(join(extension, "manifest.json"), json(manifest));
-  for (const file of [...files, ...new Set(Object.values(manifest.icons))]) {
-    assert.match(file, /^(?:icons\/\d+\.png|[a-z0-9-]+\.(?:js|css|html))$/);
+  copyFileSync(join(root, "pkg/zotero-extension/icons/lexis.svg"), join(extension, "icons/lexis.svg"));
+  for (const file of files) {
+    assert.match(file, /^[a-z0-9-]+\.(?:js|css|html)$/);
     assert(lstatSync(join(web, file)).isFile());
     if (!modules.some(([, out]) => file === out + ".js")) {
       copyFileSync(join(web, file), join(extension, file));
